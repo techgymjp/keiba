@@ -7,7 +7,8 @@
   const CAL = Sim.CALENDAR;
   const CAL_VER = 2; // 2 = JRA 平地G1 全24戦（週1回）
   const t = I18N.t;
-  Sim.setLang(I18N.lang);
+  I18N.init();
+  Sim.setText(I18N.t, I18N.ord);
   // 実時間1秒あたりのレース内秒数
   let speed = 1;
   // web-only:start
@@ -68,10 +69,13 @@
   }
   function raceSpec(def) {
     const v = Sim.VENUES[def.venue];
-    if (I18N.lang === 'en') {
-      return `${v.en} · ${def.surface === 'dirt' ? 'Dirt' : 'Turf'} ${def.length}m · ${v.dir > 0 ? 'left' : 'right'}-handed · ${def.field} runners`;
-    }
-    return `${v.name} ${def.surface === 'dirt' ? 'ダ' : '芝'}${def.length}m ${v.dir > 0 ? '左' : '右'}回り・${def.field}頭`;
+    return t('spec', {
+      venue: Sim.venueName(v),
+      surface: t(def.surface === 'dirt' ? 'surface.dirt' : 'surface.turf'),
+      len: def.length,
+      dir: t(v.dir > 0 ? 'dir.left' : 'dir.right'),
+      field: def.field,
+    });
   }
   // 開催日（ja: 6月1日 / en: Jun 1）
   function raceDate(def) {
@@ -162,6 +166,30 @@
     const bg = ['', '#fff', '#222', '#e0262b', '#1f5fd1', '#f2d22e', '#2c9a48', '#f08a1c', '#f59ac0'][frame];
     const fg = frame === 1 || frame === 5 || frame === 8 ? '#111' : '#fff';
     return `<span class="waku" style="background:${bg};color:${fg}">${frame}</span>`;
+  }
+
+  // 言語によって長さが違う文言を、枠に収まるまで小さくする（room: 使ってよい幅 px / measure: 幅を測る部分）
+  function textWidth(node) {
+    const r = document.createRange();
+    r.selectNodeContents(node);
+    return r.getBoundingClientRect().width;
+  }
+  function fitText(el, minPx, room = el.clientWidth, measure = el) {
+    el.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (room > 0 && textWidth(measure) > room + 0.5 && size > minPx) {
+      size -= 0.5;
+      el.style.fontSize = size + 'px';
+    }
+  }
+  // スマホ用の丸いボタン（文字は円の内側に）
+  function fitTouch() {
+    for (const b of document.querySelectorAll('#touch button')) {
+      const room = b.clientWidth * 0.82;
+      const small = b.querySelector('small');
+      if (small) fitText(small, 6, room);
+      else fitText(b, 8, room);
+    }
   }
 
   function esc(t) {
@@ -364,13 +392,12 @@
 
   // 表示言語：タイトル画面で切り替え。HTML の文言は data-i18n、動的な文言はここで描き直す
   function applyLang() {
-    Sim.setLang(I18N.lang);
     I18N.apply();
     refreshHelp();
     refreshTitle();
     refreshHistory();
   }
-  document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => I18N.setLang(b.dataset.lang)));
+  $('lang-select').addEventListener('change', (e) => I18N.setLang(e.target.value));
   I18N.onChange(applyLang);
 
   // ---- 状態 ----
@@ -437,7 +464,7 @@
     const se = save.season;
     const official = Sim.officialName(curDef);
     $('caption').innerHTML = `<div class="c1">${t('cap.head', { y: se.year, i: se.idx + 1, m: raceDate(curDef), official: official ? ' ・ ' + official : '' })}</div>
-      <div class="c2">${esc(Sim.raceName(curDef))}${I18N.lang === 'en' ? ` (${curDef.grade})` : `（${curDef.grade}）`}</div>
+      <div class="c2">${t('race.grade', { race: esc(Sim.raceName(curDef)), g: curDef.grade })}</div>
       <div class="c3">${t('cap.runner', { spec: raceSpec(curDef), num: p.num, name: esc(p.name), pop: I18N.ord(p.popularity) })}</div>
       <div class="c3" style="margin-top:14px;opacity:.7">${t('cap.skip', { k: isTouch ? t('cap.tap') : 'Enter' })}</div>`;
     $('caption').classList.remove('hidden');
@@ -459,7 +486,7 @@
     centerMsg(t('msg.gateIn'));
     GameAudio.setCrowd(0.06);
     $('hud').classList.remove('hidden');
-    if (isTouch) $('touch').classList.remove('hidden');
+    if (isTouch) { $('touch').classList.remove('hidden'); fitTouch(); }
     updateHud();
   }
 
@@ -800,7 +827,7 @@
       rows.push(rowFor(p, p.place - 1));
     }
     $('res-body').innerHTML = rows.join('');
-    $('res-notes').innerHTML = `<h3>${t('res.notes')}</h3>` + notes.map((n) => `<p>${I18N.lang === 'en' ? '• ' : '・'}${esc(Sim.noteText(n))}</p>`).join('') + seasonHtml;
+    $('res-notes').innerHTML = `<h3>${t('res.notes')}</h3>` + notes.map((n) => `<p>${t('note.bullet')}${esc(Sim.noteText(n))}</p>`).join('') + seasonHtml;
     // シェア文（シーズン最終戦はシーズン総括）
     const tag = t('share.tag');
     if (seasonDone) {
@@ -821,6 +848,7 @@
     $('retry-box').classList.toggle('hidden', !(Ads.rewardAvailable && !won && !retryUsed));
     $('retry-msg').textContent = '';
     show('result');
+    fitText(document.querySelector('#res-headline .place'), 22);
   }
 
   // ---- 描画 ----

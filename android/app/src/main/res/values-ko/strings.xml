@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- ホーム画面に出すアプリ名（この言語）。ゲーム内の名前は lang/*.js の app.short と同じにする -->
+<resources>
+    <string name="app_name">더비 자키</string>
+    <string name="title_activity_main">더비 자키</string>
+</resources>

@@ -6,6 +6,7 @@ on:
       - 'index.html'
       - 'css/**'
       - 'js/**'
+      - 'lang/**'
       - 'android/**'
       - 'scripts/**'
       - 'package.json'

@@ -8,6 +8,7 @@ on:
       - 'index.html'
       - 'css/**'
       - 'js/**'
+      - 'lang/**'
       - 'ios/**'
       - 'scripts/**'
       - 'package.json'

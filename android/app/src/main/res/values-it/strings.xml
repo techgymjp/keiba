@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- ホーム画面に出すアプリ名（この言語）。ゲーム内の名前は lang/*.js の app.short と同じにする -->
+<resources>
+    <string name="app_name">Derby Jockey</string>
+    <string name="title_activity_main">Derby Jockey</string>
+</resources>

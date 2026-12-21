@@ -2,58 +2,58 @@
 (function (root) {
   'use strict';
 
-  // ---- 表示言語（ゲーム側の I18N から setLang で切り替える。Node では日本語のまま） ----
-  let lang = 'ja';
-  function setLang(l) { lang = l === 'en' ? 'en' : 'ja'; }
-  const L = (ja, en) => (lang === 'en' ? en : ja);
+  // ---- 表示する文言（すべて lang/<言語>.js にある。ゲーム側が setText で I18N.t / I18N.ord を渡す。Node ではキーのまま） ----
+  let tx = (key) => key;
+  let ordinal = (n) => String(n);
+  function setText(t, ord) { tx = t; if (ord) ordinal = ord; }
 
   // ---- 競馬場（実際の寸法を簡略化した周回コース） ----
   // dir: 1=左回り, -1=右回り / S: 4角出口→ゴール / P: ゴール→1角 / R: コーナー半径
   // 両端が半円の周回路なので、向こう正面は必ずホームストレッチ(S+P)と同じ長さになる
   const VENUES = {
-    tokyoT: { name: '東京', en: 'Tokyo', dir: 1, S: 525, P: 150, R: 120, width: 24 },
-    tokyoD: { name: '東京', en: 'Tokyo', dir: 1, S: 501, P: 130, R: 103, width: 22 },
-    nakayamaT: { name: '中山', en: 'Nakayama', dir: -1, S: 310, P: 200, R: 110, width: 22 },
-    chukyoT: { name: '中京', en: 'Chukyo', dir: 1, S: 412, P: 150, R: 110, width: 24 },
-    chukyoD: { name: '中京', en: 'Chukyo', dir: 1, S: 410, P: 120, R: 95, width: 22 },
-    hanshinT: { name: '阪神', en: 'Hanshin', dir: -1, S: 356, P: 150, R: 115, width: 22 }, // 内回り
-    hanshinOuterT: { name: '阪神', en: 'Hanshin', dir: -1, S: 474, P: 150, R: 134, width: 24 }, // 外回り
-    kyotoT: { name: '京都', en: 'Kyoto', dir: -1, S: 404, P: 180, R: 112, width: 24 }, // 外回り
-    kyotoInnerT: { name: '京都', en: 'Kyoto', dir: -1, S: 328, P: 150, R: 105, width: 22 }, // 内回り
+    tokyoT: { id: 'tokyo', dir: 1, S: 525, P: 150, R: 120, width: 24 },
+    tokyoD: { id: 'tokyo', dir: 1, S: 501, P: 130, R: 103, width: 22 },
+    nakayamaT: { id: 'nakayama', dir: -1, S: 310, P: 200, R: 110, width: 22 },
+    chukyoT: { id: 'chukyo', dir: 1, S: 412, P: 150, R: 110, width: 24 },
+    chukyoD: { id: 'chukyo', dir: 1, S: 410, P: 120, R: 95, width: 22 },
+    hanshinT: { id: 'hanshin', dir: -1, S: 356, P: 150, R: 115, width: 22 }, // 内回り
+    hanshinOuterT: { id: 'hanshin', dir: -1, S: 474, P: 150, R: 134, width: 24 }, // 外回り
+    kyotoT: { id: 'kyoto', dir: -1, S: 404, P: 180, R: 112, width: 24 }, // 外回り
+    kyotoInnerT: { id: 'kyoto', dir: -1, S: 328, P: 150, R: 105, width: 22 }, // 内回り
   };
 
   // 1シーズン = JRA の平地G1 全24戦（2025年の開催日程。G1のある週だけ、週に1レース）
   // date: [月, 日] / grand: ファンファーレを大一番の版に
+  // name は旧版のセーブ（日本語のレース名で記録）を引くための目印。画面に出す名前は lang/<言語>.js の race.<id>
   const G = (o) => Object.assign({ grade: 'G1', surface: 'turf', field: 18, sky: 'day' }, o);
   const CALENDAR = [
-    G({ id: 'february', date: [2, 23], name: 'フェブラリーステークス', en: 'February Stakes', venue: 'tokyoD', surface: 'dirt', length: 1600, field: 16 }),
-    G({ id: 'takamatsunomiya', date: [3, 30], name: '高松宮記念', en: 'Takamatsunomiya Kinen', venue: 'chukyoT', length: 1200 }),
-    G({ id: 'osaka', date: [4, 6], name: '大阪杯', en: 'Osaka Hai', venue: 'hanshinT', length: 2000, field: 16 }),
-    G({ id: 'oka', date: [4, 13], name: '桜花賞', en: 'Oka Sho', venue: 'hanshinOuterT', length: 1600 }),
-    G({ id: 'satsuki', date: [4, 20], name: '皐月賞', en: 'Satsuki Sho', venue: 'nakayamaT', length: 2000 }),
-    G({ id: 'tennoSpring', date: [5, 4], name: '天皇賞（春）', en: 'Tenno Sho (Spring)', venue: 'kyotoT', length: 3200 }),
-    G({ id: 'nhkMile', date: [5, 11], name: 'NHKマイルカップ', en: 'NHK Mile Cup', venue: 'tokyoT', length: 1600 }),
-    G({ id: 'victoriaMile', date: [5, 18], name: 'ヴィクトリアマイル', en: 'Victoria Mile', venue: 'tokyoT', length: 1600 }),
-    G({ id: 'oaks', date: [5, 25], name: 'オークス', en: 'Japanese Oaks', venue: 'tokyoT', length: 2400, official: '優駿牝馬', officialEn: 'Yushun Himba' }),
-    G({ id: 'derby', date: [6, 1], name: '日本ダービー', en: 'Japanese Derby', venue: 'tokyoT', length: 2400, official: '東京優駿', officialEn: 'Tokyo Yushun', grand: true }),
-    G({ id: 'yasuda', date: [6, 8], name: '安田記念', en: 'Yasuda Kinen', venue: 'tokyoT', length: 1600 }),
-    G({ id: 'takarazuka', date: [6, 15], name: '宝塚記念', en: 'Takarazuka Kinen', venue: 'hanshinT', length: 2200 }),
-    G({ id: 'sprinters', date: [9, 28], name: 'スプリンターズステークス', en: 'Sprinters Stakes', venue: 'nakayamaT', length: 1200, field: 16 }),
-    G({ id: 'shuka', date: [10, 19], name: '秋華賞', en: 'Shuka Sho', venue: 'kyotoInnerT', length: 2000 }),
-    G({ id: 'kikuka', date: [10, 26], name: '菊花賞', en: 'Kikuka Sho', venue: 'kyotoT', length: 3000 }),
-    G({ id: 'tennoAutumn', date: [11, 2], name: '天皇賞（秋）', en: 'Tenno Sho (Autumn)', venue: 'tokyoT', length: 2000 }),
-    G({ id: 'elizabeth', date: [11, 16], name: 'エリザベス女王杯', en: 'Queen Elizabeth II Cup', venue: 'kyotoT', length: 2200 }),
-    G({ id: 'mileCS', date: [11, 23], name: 'マイルチャンピオンシップ', en: 'Mile Championship', venue: 'kyotoT', length: 1600 }),
-    G({ id: 'japanCup', date: [11, 30], name: 'ジャパンカップ', en: 'Japan Cup', venue: 'tokyoT', length: 2400, grand: true }),
-    G({ id: 'championsCup', date: [12, 7], name: 'チャンピオンズカップ', en: 'Champions Cup', venue: 'chukyoD', surface: 'dirt', length: 1800, field: 16 }),
-    G({ id: 'hanshinJF', date: [12, 14], name: '阪神ジュベナイルフィリーズ', en: 'Hanshin Juvenile Fillies', venue: 'hanshinOuterT', length: 1600 }),
-    G({ id: 'asahiFS', date: [12, 21], name: '朝日杯フューチュリティステークス', en: 'Asahi Hai Futurity Stakes', venue: 'hanshinOuterT', length: 1600 }),
-    G({ id: 'hopeful', date: [12, 27], name: 'ホープフルステークス', en: 'Hopeful Stakes', venue: 'nakayamaT', length: 2000 }),
-    G({ id: 'arima', date: [12, 28], name: '有馬記念', en: 'Arima Kinen', venue: 'nakayamaT', length: 2500, field: 16, sky: 'dusk', grand: true }),
+    G({ id: 'february', date: [2, 23], name: 'フェブラリーステークス', venue: 'tokyoD', surface: 'dirt', length: 1600, field: 16 }),
+    G({ id: 'takamatsunomiya', date: [3, 30], name: '高松宮記念', venue: 'chukyoT', length: 1200 }),
+    G({ id: 'osaka', date: [4, 6], name: '大阪杯', venue: 'hanshinT', length: 2000, field: 16 }),
+    G({ id: 'oka', date: [4, 13], name: '桜花賞', venue: 'hanshinOuterT', length: 1600 }),
+    G({ id: 'satsuki', date: [4, 20], name: '皐月賞', venue: 'nakayamaT', length: 2000 }),
+    G({ id: 'tennoSpring', date: [5, 4], name: '天皇賞（春）', venue: 'kyotoT', length: 3200 }),
+    G({ id: 'nhkMile', date: [5, 11], name: 'NHKマイルカップ', venue: 'tokyoT', length: 1600 }),
+    G({ id: 'victoriaMile', date: [5, 18], name: 'ヴィクトリアマイル', venue: 'tokyoT', length: 1600 }),
+    G({ id: 'oaks', date: [5, 25], name: 'オークス', venue: 'tokyoT', length: 2400, official: true }),
+    G({ id: 'derby', date: [6, 1], name: '日本ダービー', venue: 'tokyoT', length: 2400, official: true, grand: true }),
+    G({ id: 'yasuda', date: [6, 8], name: '安田記念', venue: 'tokyoT', length: 1600 }),
+    G({ id: 'takarazuka', date: [6, 15], name: '宝塚記念', venue: 'hanshinT', length: 2200 }),
+    G({ id: 'sprinters', date: [9, 28], name: 'スプリンターズステークス', venue: 'nakayamaT', length: 1200, field: 16 }),
+    G({ id: 'shuka', date: [10, 19], name: '秋華賞', venue: 'kyotoInnerT', length: 2000 }),
+    G({ id: 'kikuka', date: [10, 26], name: '菊花賞', venue: 'kyotoT', length: 3000 }),
+    G({ id: 'tennoAutumn', date: [11, 2], name: '天皇賞（秋）', venue: 'tokyoT', length: 2000 }),
+    G({ id: 'elizabeth', date: [11, 16], name: 'エリザベス女王杯', venue: 'kyotoT', length: 2200 }),
+    G({ id: 'mileCS', date: [11, 23], name: 'マイルチャンピオンシップ', venue: 'kyotoT', length: 1600 }),
+    G({ id: 'japanCup', date: [11, 30], name: 'ジャパンカップ', venue: 'tokyoT', length: 2400, grand: true }),
+    G({ id: 'championsCup', date: [12, 7], name: 'チャンピオンズカップ', venue: 'chukyoD', surface: 'dirt', length: 1800, field: 16 }),
+    G({ id: 'hanshinJF', date: [12, 14], name: '阪神ジュベナイルフィリーズ', venue: 'hanshinOuterT', length: 1600 }),
+    G({ id: 'asahiFS', date: [12, 21], name: '朝日杯フューチュリティステークス', venue: 'hanshinOuterT', length: 1600 }),
+    G({ id: 'hopeful', date: [12, 27], name: 'ホープフルステークス', venue: 'nakayamaT', length: 2000 }),
+    G({ id: 'arima', date: [12, 28], name: '有馬記念', venue: 'nakayamaT', length: 2500, field: 16, sky: 'dusk', grand: true }),
   ];
   CALENDAR.forEach((d) => { d.month = d.date[0]; d.day = d.date[1]; });
   // 旧版（月1回の12戦）にあって今のカレンダーにないレース名（戦績ノートの英訳用）
-  const LEGACY_NAMES = { 川崎記念: 'Kawasaki Kinen', ジャパンダートダービー: 'Japan Dirt Derby', 札幌記念: 'Sapporo Kinen' };
 
   // ゴールから逆にたどってコースを組み立てる
   function buildCourse(def) {
@@ -105,7 +105,7 @@
     return {
       def,
       venue: v,
-      name: v.name,
+      venueId: v.id,
       dir: v.dir,
       radius: v.R,
       width: Math.max(v.width, def.field * 1.15 + 1.5),
@@ -128,28 +128,19 @@
     };
   }
 
-  const SECTION_NAMES = {
-    turn34: ['3〜4コーナー', 'Far turn'],
-    turn12: ['1〜2コーナー', 'First turn'],
-    stretch: ['最後の直線', 'Home straight'],
-    start: ['スタート地点', 'Start chute'],
-    stands: ['スタンド前', 'Past the stands'],
-    back: ['向こう正面', 'Backstretch'],
-  };
-  function sectionName(sec) {
-    const n = SECTION_NAMES[sec.key];
-    return L(n[0], n[1]);
-  }
-  function raceName(def) { return L(def.name, def.en); }
-  // 戦績の記録からレース名（id があれば今の言語で。旧版の記録は名前から引く）
+  function sectionName(sec) { return tx('sec.' + sec.key); }
+  function raceName(def) { return tx('race.' + def.id); }
+  // 戦績の記録からレース名（id があれば今の言語で。旧版の記録は日本語の名前から引く）
   function recordRaceName(r) {
     const d = CALENDAR.find((x) => (r.raceId ? x.id === r.raceId : x.name === r.raceName));
     if (d) return raceName(d);
-    return L(r.raceName || '', LEGACY_NAMES[r.raceName] || r.raceName || '');
+    const k = 'legacy.' + (r.raceName || '');
+    const s = tx(k);
+    return s === k ? r.raceName || '' : s;
   }
-  function officialName(def) { return def.official ? L(def.official, def.officialEn) : ''; }
-  function venueName(v) { return L(v.name, v.en); }
-  function styleName(key) { return L(STYLES[key].name, STYLES[key].en); }
+  function officialName(def) { return def.official ? tx('official.' + def.id) : ''; }
+  function venueName(v) { return tx('venue.' + v.id); }
+  function styleName(key) { return tx('style.' + key); }
 
   function sectionAt(course, s) {
     const secs = course.sections;
@@ -179,10 +170,10 @@
   // ---- 脚質 ----
   // pref: 道中で心地よい位置（0=先頭, 1=最後方）, kick: 末脚の爆発力
   const STYLES = {
-    nige: { key: 'nige', name: '逃げ', en: 'Front-runner', pref: 0.0, lo: 0.0, hi: 0.07, kick: 0.5, spurt: -275, relax: 0.9 },
-    senko: { key: 'senko', name: '先行', en: 'Stalker', pref: 0.2, lo: 0.08, hi: 0.36, kick: 0.78, spurt: -175, relax: 0.85 },
-    sashi: { key: 'sashi', name: '差し', en: 'Closer', pref: 0.55, lo: 0.4, hi: 0.72, kick: 1.2, spurt: -115, relax: 0.8 },
-    oikomi: { key: 'oikomi', name: '追込', en: 'Deep closer', pref: 0.85, lo: 0.74, hi: 1.0, kick: 1.65, spurt: -75, relax: 0.74 },
+    nige: { key: 'nige', pref: 0.0, lo: 0.0, hi: 0.07, kick: 0.5, spurt: -275, relax: 0.9 },
+    senko: { key: 'senko', pref: 0.2, lo: 0.08, hi: 0.36, kick: 0.78, spurt: -175, relax: 0.85 },
+    sashi: { key: 'sashi', pref: 0.55, lo: 0.4, hi: 0.72, kick: 1.2, spurt: -115, relax: 0.8 },
+    oikomi: { key: 'oikomi', pref: 0.85, lo: 0.74, hi: 1.0, kick: 1.65, spurt: -75, relax: 0.74 },
   };
   const STYLE_KEYS = ['nige', 'senko', 'sashi', 'oikomi'];
 
@@ -200,16 +191,13 @@
     };
   }
 
-  const NAME_A = ['サクラ', 'キング', 'メイショウ', 'ゴールド', 'シルバー', 'ダイワ', 'エアー', 'マチカネ', 'トウカイ', 'ナリタ', 'スペシャル', 'グラス', 'ミスター', 'アドマイヤ', 'ハーツ', 'ディープ', 'オルフェ', 'ブラック', 'レッド', 'ホワイト', 'スカイ', 'ライジング', 'ヴィクトリー', 'ローズ', 'ミラクル', 'サンダー', 'ブレイブ', 'ノーブル'];
-  const NAME_B = ['ボーイ', 'ヘイロー', 'スター', 'ウイング', 'ストーム', 'ブレイド', 'クラウン', 'ハート', 'フラッシュ', 'ドリーム', 'カイザー', 'ランナー', 'ソード', 'ムーン', 'エース', 'ファイター', 'フォース', 'ジェット', 'ロード', 'シャトル', 'タイガー', 'ペガサス', 'ノヴァ', 'レジェンド', 'アロー', 'リュウセイ'];
-
-  const NAME_A_EN = ['Sakura', 'King', 'Meisho', 'Gold', 'Silver', 'Daiwa', 'Air', 'Machikane', 'Tokai', 'Narita', 'Special', 'Grass', 'Mister', 'Admire', 'Hearts', 'Deep', 'Orfe', 'Black', 'Red', 'White', 'Sky', 'Rising', 'Victory', 'Rose', 'Miracle', 'Thunder', 'Brave', 'Noble'];
-  const NAME_B_EN = ['Boy', 'Halo', 'Star', 'Wing', 'Storm', 'Blade', 'Crown', 'Heart', 'Flash', 'Dream', 'Kaiser', 'Runner', 'Sword', 'Moon', 'Ace', 'Fighter', 'Force', 'Jet', 'Road', 'Shuttle', 'Tiger', 'Pegasus', 'Nova', 'Legend', 'Arrow', 'Ryusei'];
-
   // 乱数の使い方は言語によらず同じ（同じ種なら同じ馬になる）
   function randomName(rnd) {
-    const a = Math.floor(rnd() * NAME_A.length), b = Math.floor(rnd() * NAME_B.length);
-    return L(NAME_A[a] + NAME_B[b], NAME_A_EN[a] + ' ' + NAME_B_EN[b]);
+    // 馬名の部品（lang/<言語>.js の names.a / names.b。どの言語も同じ数・同じ並び）
+    const A = tx('names.a'), B = tx('names.b');
+    const ia = rnd(), ib = rnd();
+    if (!Array.isArray(A) || !Array.isArray(B)) return 'Horse ' + Math.floor(ia * 1000);
+    return A[Math.floor(ia * A.length)] + tx('names.join') + B[Math.floor(ib * B.length)];
   }
 
   // 枠番（JRA方式：頭数が8を超えると外枠から2頭ずつ）
@@ -553,9 +541,9 @@
   // 着差表記
   function marginText(dtSec) {
     const len = dtSec * 16.6 / 2.4; // 馬身
-    if (len < 0.05) return L('ハナ', 'Nose');
-    if (len < 0.15) return L('アタマ', 'Head');
-    if (len < 0.3) return L('クビ', 'Neck');
+    if (len < 0.05) return tx('margin.nose');
+    if (len < 0.15) return tx('margin.head');
+    if (len < 0.3) return tx('margin.neck');
     if (len < 0.6) return '1/2';
     if (len < 0.875) return '3/4';
     if (len < 10) {
@@ -565,7 +553,7 @@
       if (fr > 0.125) return whole + ' 1/4';
       return String(whole);
     }
-    return L('大差', 'Distance');
+    return tx('margin.distance');
   }
 
   function formatTime(t) {
@@ -575,31 +563,13 @@
     return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
   }
 
-  // レース後の騎手コメント（適性のヒント）。{ k: キー, a: 値 } の配列で返し、表示は noteText で（戦績ノートは言語を切り替えても訳される）
-  const NOTES = {
-    fwdBig: ['道中ずっと力んで走っていました。もっと控えて脚をためた方がいいのかもしれません。', 'It fought me the whole way. Maybe it needs to be held up and saved for later.'],
-    fwdSmall: ['前半、少し力みがありました。', 'It was a bit keen early on.'],
-    backBig: ['後ろで揉まれて走る気をなくしていました。もっと前で競馬をさせたいですね。', 'It got crowded at the back and lost interest. I\'d like to ride it closer to the pace.'],
-    backSmall: ['道中の位置取りに少し不満そうでした。', 'It didn\'t seem happy with where it was running.'],
-    comfort: ['道中はリズムよく、気持ちよく走れていました。この形が合っているのかも。', 'It travelled in a lovely rhythm. This might be the way to ride it.'],
-    earlyWhip: ['早めのムチで馬が嫌がっていました。', 'It didn\'t like being whipped so early.'],
-    fastFinish: ['上がり3Fはメンバー中{r}位。最後の脚は確かです。', 'Its last 600 m was the {r} fastest in the field. It has a real finishing kick.'],
-    slowFinish: ['最後は伸びを欠きました（上がり3F {r}位）。', 'It didn\'t pick up at the end (last 600 m: {r}).'],
-    leftover: ['ゴール後も余力たっぷり。仕掛けが遅かったか、使いきれませんでした。', 'It still had plenty left after the line. I moved too late, or didn\'t use it all.'],
-    emptyEarly: ['直線入口で既に手応えがなく、苦しい競馬でした。', 'It was already running on empty at the top of the straight.'],
-    blocked: ['直線で前が壁になり、追い出しが遅れました。', 'I got boxed in during the straight and couldn\'t get going in time.'],
-    unknown: ['まだこの馬のことを掴みきれていません。いろいろ試してみましょう。', 'I still haven\'t figured this horse out. Let\'s try different things.'],
-  };
-  function ordinal(n) {
-    if (lang !== 'en') return String(n);
-    const t10 = n % 10, t100 = n % 100;
-    return n + (t100 >= 11 && t100 <= 13 ? 'th' : t10 === 1 ? 'st' : t10 === 2 ? 'nd' : t10 === 3 ? 'rd' : 'th');
-  }
+  // レース後の騎手コメント（適性のヒント）。{ k: キー, r: 順位 } の配列で返し、表示は noteText で（戦績ノートは言語を切り替えても訳される）
   function noteText(n) {
     if (typeof n === 'string') return n; // 旧版のセーブ（文章のまま保存）
-    const t = NOTES[n.k];
-    if (!t) return '';
-    return L(t[0], t[1]).replace('{r}', n.r != null ? ordinal(n.r) : '');
+    const k = 'note.' + n.k;
+    const s = tx(k);
+    if (s === k) return '';
+    return s.replace('{r}', n.r != null ? ordinal(n.r) : '');
   }
   function analyze(race) {
     const h = race.player;
@@ -622,7 +592,7 @@
 
   const api = {
     VENUES, CALENDAR, STYLES, STYLE_KEYS, VBASE, HORSE_LEN,
-    setLang, raceName, recordRaceName, officialName, venueName, styleName, sectionName, noteText,
+    setText, raceName, recordRaceName, officialName, venueName, styleName, sectionName, noteText,
     buildCourse, createRace, step, analyze, sectionAt, isCurve, curveOverlap, inHome, marginText, formatTime, mulberry32, randomName, frameOf, passingText,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -4,12 +4,16 @@ html, body {
   height: 100%;
   background: #0b1a10;
   color: #f4f1e8;
-  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, system-ui, "Noto Sans", "Noto Sans Thai", "Noto Sans Arabic", sans-serif;
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
   touch-action: none;
 }
+/* 漢字・ハングルは言語ごとの字形のフォントで（日本語のフォントで中国語を出さない） */
+html:lang(zh-TW), html:lang(zh-TW) body { font-family: "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif; }
+html:lang(ko), html:lang(ko) body { font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", system-ui, sans-serif; word-break: keep-all; }
+html:not(:lang(ja)):not(:lang(en)):not(:lang(zh-TW)):not(:lang(ko)) body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Thai", "Noto Sans Arabic", "Hiragino Kaku Gothic ProN", sans-serif; }
 #app { position: fixed; inset: 0; }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
@@ -75,8 +79,8 @@ button.primary:hover { filter: brightness(1.08); }
 
 /* 言語切り替え */
 .lang-sel { margin: 8px 0 0; display: flex; gap: 8px; justify-content: center; }
-.lang-btn { font-size: 12px; padding: 4px 14px; border-radius: 14px; opacity: 0.65; }
-.lang-btn.on { opacity: 1; background: rgba(233, 196, 106, 0.25); }
+.lang-sel label { font-size: 13px; opacity: 0.85; }
+#lang-select { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 14px; background: #10301c; color: inherit; border: 1px solid rgba(233, 196, 106, 0.5); }
 
 /* タイトル画面の下：バージョン・プライバシーポリシー・広告の設定 */
 .legal { margin: 10px 0 0; font-size: 12px; color: #9fb79f; text-align: center; }
@@ -157,7 +161,7 @@ table.hist, table.res { width: 100%; border-collapse: collapse; font-size: 13px;
 .waku { display: inline-block; width: 22px; text-align: center; border-radius: 3px; font-weight: bold; }
 
 #res-headline { text-align: center; margin-bottom: 12px; }
-#res-headline .place { font-size: 54px; font-weight: bold; line-height: 1.1; }
+#res-headline .place { font-size: 54px; font-weight: bold; line-height: 1.1; white-space: nowrap; }
 #res-headline .place.win {
   background: linear-gradient(#fff6d6, #e9c46a 55%, #b8860b);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -202,6 +206,7 @@ table.hist, table.res { width: 100%; border-collapse: collapse; font-size: 13px;
 #center-msg {
   position: absolute; top: 24%; /* 馬の様子（#feel, 46%）と重ならない高さ */ left: 0; right: 0; text-align: center;
   font-size: 56px; font-weight: bold; color: #fff; text-shadow: 0 3px 8px #000;
+  padding: 0 12px;
   pointer-events: none;
 }
 #center-msg.flash { animation: pop 0.5s; }
@@ -224,6 +229,7 @@ table.hist, table.res { width: 100%; border-collapse: collapse; font-size: 13px;
   width: 64px; height: 64px; padding: 0; border-radius: 50%;
   background: rgba(0, 0, 0, 0.45); font-size: 15px; font-weight: bold;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
+  white-space: nowrap; overflow: hidden; line-height: 1.15;
 }
 .tgroup button small { font-size: 10px; font-weight: normal; }
 .tgroup button.active { background: rgba(233, 196, 106, 0.6); color: #111; }
@@ -331,3 +337,7 @@ table.hist, table.res { width: 100%; border-collapse: collapse; font-size: 13px;
   #touch .tgroup.right { right: max(8px, var(--safe-r)); bottom: calc(116px + var(--safe-b)); }
   #btn-mute { right: calc(100px + var(--safe-r)); }
 }
+
+/* 右から左の言語（アラビア語）：操作ボタンと計器の並びは画面の左右どおりのまま（◀ は左、▶ は右）。文字の向きだけ内容に合わせる */
+[dir="rtl"] #touch, [dir="rtl"] .hud-top, [dir="rtl"] .hud-bottom, [dir="rtl"] .hud-box { direction: ltr; }
+[dir="rtl"] #hud small, [dir="rtl"] #hud-ride, [dir="rtl"] #hud-section, [dir="rtl"] #touch button { unicode-bidi: plaintext; }
