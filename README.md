@@ -68,7 +68,7 @@ python3 -m http.server 8000
 - 手がかり：レース中の馬の様子、レース後の騎手コメント、戦績ノートの通過順と上がり3F
 - **どこかのレースを勝つと脚質が判明** します
 
-レース結果画面の「シェアする」で結果を共有できます（スマホはOSの共有シート、PCはXの投稿画面。最終戦の有馬記念はシーズン総括）。「結果をコピー」で文章をコピーすることもできます。共有文には紹介記事のURL（https://techgym.jp/column/claude-code-game-keiba/ 。`js/game.js` の `SHARE_URL`）が付きます。
+レース結果画面の「シェアする」で結果を共有できます（スマホはOSの共有シート、PCはXの投稿画面。最終戦の有馬記念はシーズン総括）。「結果をコピー」で文章をコピーすることもできます。共有文には Web 版のURL（https://techgymjp.github.io/keiba/ 。`js/game.js` の `SHARE_URL`）とハッシュタグ（各言語の `share.tag`。どの言語にも `#techgym`）が付きます。
 
 データはブラウザ（localStorage）に保存されます。「新しい馬に乗り替わる」で脚質ごとリセット。
 
@@ -83,9 +83,12 @@ python3 -m http.server 8000
 - 馬名（`names.a` / `names.b`）は日本語はカタカナ、ほかの言語は英語のつづりです。
 - Android のアプリ名は `android/app/src/main/res/values-<言語>/strings.xml`（Google Play の登録名に合わせて、日本語「ダービージョッキー」、韓国語「더비 자키」、中国語「德比騎師」、それ以外は「Derby Jockey」）。
 
-## Web 版の公開（Vercel）
+## Web 版の公開（GitHub Pages）
 
-`vercel.json` で、Vercel が `npm run build` を実行して `www/` を公開するよう設定しています。アプリ（Android / iOS）には `npm run build:app` で、Web 版だけの部分（Google Play へのリンクなど）を取り除いたものを入れます（`docs/IOS_BUILD.md` の「Web 版だけの部分をアプリに入れない」）。
+Web 版は **https://techgymjp.github.io/keiba/** で公開しています。既定ブランチに push すると、`.github/workflows/pages.yml` が `npm run build` で `www/` を作り、GitHub Pages に公開します（リポジトリの Settings → Pages → Source が「GitHub Actions」になっている必要があります）。
+アプリ（Android / iOS）には `npm run build:app` で、Web 版だけの部分（Google Play へのリンクなど）を取り除いたものを入れます（`docs/IOS_BUILD.md` の「Web 版だけの部分をアプリに入れない」）。
+
+以前の公開先の Vercel（`vercel.json`）は、Google Play・AdMob に登録した URL が指している場合に備えて、プロジェクトを残しています。
 
 ## Android 版（Google Play 配布用）
 

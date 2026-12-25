@@ -97,7 +97,7 @@ I18N.add('zh-TW', {
   'share.prompt': '請複製這段文字',
   'share.title': '德比騎師',
   'share.dialog': '分享結果',
-  'share.tag': '#德比騎師',
+  'share.tag': '#德比騎師 #techgym',
   'share.season': '🏇 與{name}並肩的第{y}年，G1 全{n}戰拿下{w}勝（前三名{t}次）！',
   'share.seasonWins': '勝出賽事：{list}',
   'share.seasonLast': '最後一戰{race}跑出第{p}名。',

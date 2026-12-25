@@ -97,7 +97,7 @@ I18N.add('ru', {
   'share.prompt': 'Скопируйте этот текст',
   'share.title': 'Derby Jockey',
   'share.dialog': 'Поделиться результатом',
-  'share.tag': '#DerbyJockey',
+  'share.tag': '#DerbyJockey #techgym',
   'share.season': '🏇 Год {y} с {name}: побед — {w} из {n} скачек G1 (в тройке: {t})!',
   'share.seasonWins': 'Победы: {list}',
   'share.seasonLast': 'В скачке «{race}» — {p}-е место.',

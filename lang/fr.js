@@ -97,7 +97,7 @@ I18N.add('fr', {
   'share.prompt': 'Copiez ce texte',
   'share.title': 'Derby Jockey',
   'share.dialog': 'Partager votre résultat',
-  'share.tag': '#DerbyJockey',
+  'share.tag': '#DerbyJockey #techgym',
   'share.season': '🏇 Année {y} avec {name} : {w} victoires sur les {n} G1 ({t} fois dans les 3) !',
   'share.seasonWins': 'Victoires : {list}',
   'share.seasonLast': 'Dernière course : {p} — {race}.',

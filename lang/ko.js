@@ -97,7 +97,7 @@ I18N.add('ko', {
   'share.prompt': '이 문장을 복사하세요',
   'share.title': '더비 자키',
   'share.dialog': '결과 공유',
-  'share.tag': '#더비자키',
+  'share.tag': '#더비자키 #techgym',
   'share.season': '🏇 {y}년차 파트너 {name}: G1 전 {n}전 중 {w}승 (3위 이내 {t}회)!',
   'share.seasonWins': '우승 레이스: {list}',
   'share.seasonLast': '마지막 {race}에서는 {p}위.',

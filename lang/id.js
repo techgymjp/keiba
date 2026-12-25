@@ -97,7 +97,7 @@ I18N.add('id', {
   'share.prompt': 'Salin teks ini',
   'share.title': 'Derby Jockey',
   'share.dialog': 'Bagikan hasilmu',
-  'share.tag': '#DerbyJockey',
+  'share.tag': '#DerbyJockey #techgym',
   'share.season': '🏇 Tahun {y} bersama {name}: {w} kemenangan dari {n} balapan G1 ({t} kali top 3)!',
   'share.seasonWins': 'Juara: {list}',
   'share.seasonLast': 'Finis ke-{p} di {race}.',

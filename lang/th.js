@@ -97,7 +97,7 @@ I18N.add('th', {
   'share.prompt': 'คัดลอกข้อความนี้',
   'share.title': 'Derby Jockey',
   'share.dialog': 'แชร์ผลการแข่ง',
-  'share.tag': '#DerbyJockey',
+  'share.tag': '#DerbyJockey #techgym',
   'share.season': '🏇 ปีที่ {y} กับ {name}: ชนะ {w} จาก G1 ทั้ง {n} รายการ (ติดอันดับ 1–3 {t} ครั้ง)!',
   'share.seasonWins': 'รายการที่ชนะ: {list}',
   'share.seasonLast': 'ปิดท้ายด้วยอันดับ {p} ใน {race}',

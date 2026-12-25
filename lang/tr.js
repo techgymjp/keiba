@@ -98,7 +98,7 @@ I18N.add('tr', {
   'share.prompt': 'Bu metni kopyala',
   'share.title': 'Derby Jockey',
   'share.dialog': 'Sonucunu paylaş',
-  'share.tag': '#DerbyJockey',
+  'share.tag': '#DerbyJockey #techgym',
   'share.season': '🏇 {name} ile {y}. yıl: {n} G1 yarışının hepsinde koştum, {w} galibiyet ({t} kez ilk 3)!',
   'share.seasonWins': 'Kazanılanlar: {list}',
   'share.seasonLast': 'Son yarış {race}: {p} sıra.',

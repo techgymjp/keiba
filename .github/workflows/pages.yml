@@ -1,0 +1,47 @@
+# Web 版を GitHub Pages（https://techgymjp.github.io/keiba/）に公開する
+# 既定ブランチに Web 版のファイルが push されたときと、手動実行のとき
+name: Web (GitHub Pages)
+
+on:
+  push:
+    branches: [claude/tender-dijkstra-ph6mui]
+    paths:
+      - 'index.html'
+      - 'css/**'
+      - 'js/**'
+      - 'lang/**'
+      - 'scripts/build-web.js'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Web 版のビルドは Node の標準機能だけで動く（npm install は不要）
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -282,8 +282,8 @@
 
   // ---- シェア ----
   let shareText = '';
-  // シェアに付けるURL（ゲーム紹介記事）
-  const SHARE_URL = 'https://techgym.jp/column/claude-code-game-keiba/';
+  // シェアに付けるURL（Web 版のゲーム。GitHub Pages で公開。アプリからシェアしても、受け取った人がすぐ遊べるように）
+  const SHARE_URL = 'https://techgymjp.github.io/keiba/';
   function shareUrl() {
     return SHARE_URL;
   }

@@ -97,7 +97,7 @@ I18N.add('vi', {
   'share.prompt': 'Hãy sao chép đoạn này',
   'share.title': 'Derby Jockey',
   'share.dialog': 'Chia sẻ kết quả',
-  'share.tag': '#DerbyJockey',
+  'share.tag': '#DerbyJockey #techgym',
   'share.season': '🏇 Năm {y} cùng {name}: {w} chiến thắng trên tổng {n} cuộc đua G1 ({t} lần top 3)!',
   'share.seasonWins': 'Đã thắng: {list}',
   'share.seasonLast': 'Về hạng {p} tại {race}.',

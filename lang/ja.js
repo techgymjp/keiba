@@ -97,7 +97,7 @@ I18N.add('ja', {
   'share.prompt': 'この文章をコピーしてください',
   'share.title': 'ダービージョッキー',
   'share.dialog': '結果をシェア',
-  'share.tag': '#ダービージョッキー',
+  'share.tag': '#ダービージョッキー #techgym',
   'share.season': '🏇 {name}と駆けた{y}年目、G1全{n}戦で{w}勝（3着内{t}回）！',
   'share.seasonWins': '勝ったレース：{list}',
   'share.seasonLast': '最後は{race}で{p}着。',
