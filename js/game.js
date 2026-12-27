@@ -103,6 +103,27 @@
   window.addEventListener('resize', resize);
   resize();
 
+  // ---- 3D の描画（js/view3d.js。WebGL が使えるときだけ。使えなければ 2D のまま） ----
+  const canvas3d = $('view3d');
+  let use3D = false;
+  function try3D() {
+    if (use3D || !window.View3D) return;
+    try {
+      if (!View3D.init(canvas3d)) return;
+    } catch (e) {
+      return;
+    }
+    use3D = true;
+    if (race) View3D.setRace(race, curDef);
+  }
+  function stop3D() {
+    use3D = false;
+    canvas3d.style.display = 'none';
+  }
+  canvas3d.addEventListener('webglcontextlost', stop3D);
+  // view3d.js はモジュールなので、このファイルより後に読み込まれ、終わると知らせが来る
+  window.addEventListener('view3d-ready', try3D);
+
   // ---- 入力 ----
   const keys = { left: false, right: false, up: false, down: false, whip: false };
   let whipPressed = false; // エッジ
@@ -435,6 +456,13 @@
     curDef = nextDef();
     race = Sim.createRace(save.horse, (Math.random() * 1e9) | 0, curDef);
     Render.setCourse(race.course);
+    if (use3D) {
+      try {
+        View3D.setRace(race, curDef);
+      } catch (e) {
+        stop3D();
+      }
+    }
     steerDir = race.course.dir;
     // スマホのボタン表記：右回りは右が内
     const [bl, br] = document.querySelectorAll('#touch button[data-key="left"] small, #touch button[data-key="right"] small');
@@ -630,10 +658,15 @@
   // 描画が重い端末では、影や細部を省いて軽くする（レース中の平均フレーム時間で判断）
   let perfN = 0, perfSum = 0;
   function watchPerf(raw) {
-    if (Render.lowQuality || paused || phase !== 'race' || raw <= 0 || raw > 200) return;
+    if (paused || phase !== 'race' || raw <= 0 || raw > 200) return;
+    if (!use3D && Render.lowQuality) return;
     perfSum += raw;
     if (++perfN < 120) return;
-    if (perfSum / perfN > 26) Render.setLowQuality(true);
+    if (perfSum / perfN > 26) {
+      if (use3D && !View3D.lowQuality) View3D.setLowQuality(true);
+      else if (use3D) stop3D();
+      else Render.setLowQuality(true);
+    }
     perfN = 0;
     perfSum = 0;
   }
@@ -864,8 +897,25 @@
   }
 
   // ---- 描画 ----
+  // 3D の描画のときの馬名（近い馬の上に）
+  function drawLabels(list) {
+    if (!list) return;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const l of list) {
+      const fs = Math.max(9, Math.min(15, 15 - l.d * 0.18));
+      ctx.font = `bold ${fs}px sans-serif`;
+      const tw = ctx.measureText(l.text).width;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(l.x - tw / 2 - 4, l.y - fs, tw + 8, fs + 4);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(l.text, l.x, l.y - fs / 2 + 2);
+    }
+  }
+
   function draw() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    canvas3d.style.visibility = use3D && race ? 'visible' : 'hidden';
     if (!race) {
       // タイトル背景：スタンド前の芝をゆっくり流す
       const t = performance.now() / 1000;
@@ -877,7 +927,13 @@
     if (phase === 'fanfare') {
       const k = Math.min(1, phaseT / Math.max(4, fanfareLen));
       const yaw = 0.95 * (1 - k * k) + 0.05;
-      Render.draw(ctx, W, H, { race, cam: { s: -40 + k * 14, x: -14 + k * 16, h: 3.2 - k * 0.6, yaw: yaw * race.course.dir }, time: t, showPlayer: true, gateWorld: true, sky: curDef.sky });
+      const fcam = { s: -40 + k * 14, x: -14 + k * 16, h: 3.2 - k * 0.6, yaw: yaw * race.course.dir };
+      if (use3D) {
+        ctx.clearRect(0, 0, W, H);
+        View3D.render({ W, H, dpr: DPR, time: t, cam: fcam, showPlayer: true, gateWorld: true });
+        return;
+      }
+      Render.draw(ctx, W, H, { race, cam: fcam, time: t, showPlayer: true, gateWorld: true, sky: curDef.sky });
       return;
     }
     const bob = Math.sin(rider.gal * 2) * 0.05 * Math.min(1, p.v / 10);
@@ -889,8 +945,17 @@
       roll: rider.steer * 0.025 + (Sim.isCurve(race.course, p.s) ? -0.02 * race.course.dir : 0),
       pitch: rider.lean * 0.02,
     };
-    Render.draw(ctx, W, H, { race, cam, time: t, labels: true, sky: curDef.sky });
+    let r3 = null;
+    if (use3D) {
+      ctx.clearRect(0, 0, W, H);
+      r3 = View3D.render({ W, H, dpr: DPR, time: t, cam, pov: true, labels: true });
+      drawLabels(r3.labels);
+    } else {
+      Render.draw(ctx, W, H, { race, cam, time: t, labels: true, sky: curDef.sky });
+    }
     Render.drawRider(ctx, W, H, {
+      handsOnly: !!r3,
+      bits: r3 && r3.bits,
       gal: rider.gal,
       effort: phase === 'gate' ? 0 : p.effort,
       steer: rider.steer,

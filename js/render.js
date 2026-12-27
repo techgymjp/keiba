@@ -1034,6 +1034,8 @@
     const mane = maneOf(coat);
     const dark = shade(coat, -0.45), lite = shade(coat, 0.2);
 
+    // 3D の描画のときは、首と頭は 3D で描くので、手綱と手だけ
+    if (!rd.handsOnly) {
     // 首（付け根が太く、頭へ向かって細くなる）
     const neck = () => {
       ctx.beginPath();
@@ -1192,9 +1194,12 @@
     ctx.lineWidth = u * 0.3;
     ctx.stroke();
 
+    }
+
     // 手綱と手
-    const bitL = { x: cx - u * 7.5, y: topY + u * 6 };
-    const bitR = { x: cx + u * 7.5, y: topY + u * 6 };
+    let bitL = rd.bits ? rd.bits[0] : { x: cx - u * 7.5, y: topY + u * 6 };
+    let bitR = rd.bits ? rd.bits[1] : { x: cx + u * 7.5, y: topY + u * 6 };
+    if (rd.bits && bitL.x > bitR.x) { const t = bitL; bitL = bitR; bitR = t; }
     const handBack = rd.effort < 0 ? u * 6 : 0;
     const hy = H - u * 7 + handBack - pump + bob * 0.5;
     const hL = { x: cx - u * 14, y: hy };

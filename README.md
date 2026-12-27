@@ -182,7 +182,10 @@ All rights reserved. 著作権はテックジム株式会社に帰属します�
 | ファイル | 役割 |
 | --- | --- |
 | `js/sim.js` | 競馬場・年間カレンダー・レースシミュレーション（脚質・スタミナ・位置取り・進路妨害・コーナーロス）。DOM非依存 |
-| `js/render.js` | 疑似3Dの騎手目線描画、自馬の首・手綱・ムチ、ミニマップ |
+| `js/view3d.js` | レースの 3D 描画（three.js / WebGL）。コース・スタンド・木・馬群を 3D で描く。WebGL が使えない端末や重すぎる端末では、`render.js` の 2D の描画に戻る |
+| `js/horse3d.js` | 馬と騎手の 3D モデル（基本図形の組み合わせ）とギャロップの動き |
+| `js/lib/three.module.min.js` | three.js 0.170.0（MIT。`js/lib/three.LICENSE.txt`） |
+| `js/render.js` | 2D の描画（WebGL が使えないとき）、手元の手綱・手・ムチ、ミニマップ |
 | `js/audio.js` | WebAudio による合成音（オリジナルのファンファーレ、蹄音、歓声、ムチ、ゲート） |
 | `js/game.js` | 進行管理、入力、実況、HUD、セーブ |
 | `js/i18n.js` | 表示言語のしくみ（端末の言語から選ぶ・切り替え・日付や順位の書き方） |
