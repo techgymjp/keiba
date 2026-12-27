@@ -1,0 +1,8 @@
+3D の描画に使っている写真素材（どれも CC0 / パブリックドメイン）
+
+- sky-day.jpg  : Poly Haven「Kloofendal 48d Partly Cloudy (Pure Sky)」https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+- sky-dusk.jpg : Poly Haven「Kloppenheim 06 (Pure Sky)」https://polyhaven.com/a/kloppenheim_06_puresky
+  （どちらも上半分を切り出し、2048×640 に縮小）
+- turf.jpg  : ambientCG「Grass005」https://ambientcg.com/a/Grass005
+- grass.jpg : ambientCG「Grass001」https://ambientcg.com/a/Grass001
+- dirt.jpg  : ambientCG「Ground054」https://ambientcg.com/a/Ground054

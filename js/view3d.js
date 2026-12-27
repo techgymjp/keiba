@@ -2,6 +2,11 @@
 // WebGL が使えない端末では読み込みに失敗し、game.js は 2D の描画（render.js）のまま動く。
 import * as THREE from './lib/three.module.min.js';
 import { makeHorse, poseHorse } from './horse3d.js';
+import { EffectComposer } from './lib/addons/EffectComposer.js';
+import { RenderPass } from './lib/addons/RenderPass.js';
+import { ShaderPass } from './lib/addons/ShaderPass.js';
+import { UnrealBloomPass } from './lib/addons/UnrealBloomPass.js';
+import { OutputPass } from './lib/addons/OutputPass.js';
 
 const SILKS = ['#c8102e', '#0033a0', '#ffd100', '#00843d', '#7f3f98', '#ff6a13', '#ffffff', '#111111', '#e10098', '#00a3e0', '#8b5a2b', '#a4d65e'];
 const FRAME = ['#ffffff', '#ffffff', '#222222', '#e0262b', '#1f5fd1', '#f2d22e', '#2c9a48', '#f08a1c', '#f59ac0'];
@@ -24,20 +29,9 @@ function canvasTex(w, h, draw) {
   t.anisotropy = 4;
   return t;
 }
-function grassFill(g, w, h, base, n) {
-  const r = rng(11);
-  g.fillStyle = base;
-  g.fillRect(0, 0, w, h);
-  for (let i = 0; i < n; i++) {
-    const v = (r() - 0.5) * 0.24;
-    g.fillStyle = v > 0 ? `rgba(255,255,220,${v})` : `rgba(0,20,0,${-v})`;
-    g.fillRect(r() * w, r() * h, 1 + r(), 2 + r() * 4);
-  }
-}
-
 const SKIES = {
-  day: { top: '#2f78d0', bot: '#d8ebf8', fog: '#c9dcec', hemiSky: '#d6e8ff', hemi: 1.0, sun: '#fff4e2', sunI: 2.8, rel: 2.4, alt: 0.75, sunA: 0.35, exp: 1.05 },
-  dusk: { top: '#3e4f8f', bot: '#f8c88c', fog: '#e9b98f', hemiSky: '#ffd2a8', hemi: 1.8, sun: '#ffb27a', sunI: 2.4, rel: -0.5, alt: 0.09, sunA: 1.0, exp: 1.15 },
+  day: { top: '#2f78d0', bot: '#d8ebf8', fog: '#b9c4d2', hemiSky: '#d6e8ff', hemi: 0.35, env: 0.9, sun: '#fff4e2', sunI: 2.6, rel: 2.4, alt: 0.83, sunA: 0.6, exp: 1.0, tex: 'textures/sky-day.jpg', u: 0.594, gain: [1, 1, 1], sat: 1.08 },
+  dusk: { top: '#3e4f8f', bot: '#f8c88c', fog: '#b9a493', hemiSky: '#ffd2a8', hemi: 0.9, env: 1.7, sun: '#ffb27a', sunI: 2.6, rel: -0.5, alt: 0.06, sunA: 1.0, exp: 1.1, tex: 'textures/sky-dusk.jpg', u: 0.62, gain: [1.15, 0.86, 0.68], sat: 0.92 },
   night: { top: '#050a1f', bot: '#1f2b52', fog: '#1a2240', hemiSky: '#8090c0', hemi: 0.6, sun: '#d0d8ff', sunI: 1.2, rel: 1.0, alt: 0.6, sunA: 0.0, exp: 1.0 },
 };
 
@@ -45,6 +39,78 @@ let renderer = null, scene = null, camera = null, sun = null, hemi = null, sky =
 let world = null; // コースごとの物（作り直すときに捨てる）
 let horses = [], race = null, def = null, sunDir = new THREE.Vector3(), low = false;
 let gateMesh = null;
+let composer = null, bloom = null, finish = null, pmrem = null, maxAniso = 4;
+const texCache = {}, envCache = {};
+let lastSize = '';
+
+// 写真の素材（読み込みは非同期。読み込み終わると自動で絵に反映される）
+function photoTex(url, repeat) {
+  if (texCache[url]) return texCache[url];
+  let done;
+  const ready = new Promise((r) => (done = r));
+  const t = new THREE.TextureLoader().load(url, () => done(t), undefined, () => done(null));
+  t.userData.ready = ready;
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = maxAniso;
+  } else {
+    t.generateMipmaps = false; // 空：横のつなぎ目に線が出ないように
+    t.minFilter = THREE.LinearFilter;
+  }
+  texCache[url] = t;
+  return t;
+}
+
+// 地面の材質：写真の素材を世界の座標で貼る。大きさの違う 2 枚を重ねて、繰り返しの模様を目立たなくする。
+// stripe: 芝の刈り込みのしま（コースに沿って 12m ごと）
+function groundMat(tex, scale, opt = {}) {
+  const m = new THREE.MeshStandardMaterial({ color: opt.tint || '#ffffff', roughness: opt.rough ?? 0.95, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.gTex = { value: tex };
+    sh.uniforms.gScale = { value: scale };
+    sh.uniforms.gStripe = { value: opt.stripe || 0 };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float sCoord;\nvarying vec3 vGW;\nvarying float vS;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(position, 1.0)).xyz;\nvS = sCoord;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D gTex;\nuniform float gScale;\nuniform float gStripe;\nvarying vec3 vGW;\nvarying float vS;')
+      .replace(
+        '#include <map_fragment>',
+        `vec2 gp = vGW.xz;
+        vec3 g1 = texture2D(gTex, gp / gScale).rgb;
+        vec3 g2 = texture2D(gTex, mat2(0.8, -0.6, 0.6, 0.8) * gp / (gScale * 4.37)).rgb;
+        vec3 gc = mix(g1, g2, 0.45);
+        float big = texture2D(gTex, gp / (gScale * 41.0)).g;
+        gc *= 0.8 + 0.6 * big;
+        gc *= 1.0 - gStripe * 0.13 * step(0.5, fract(vS / 24.0));
+        diffuseColor.rgb *= gc;`
+      );
+  };
+  m.customProgramCacheKey = () => 'ground' + (opt.stripe ? 's' : '');
+  return m;
+}
+
+// 仕上げ：スピードの放射ぼかし、色の調子（コントラスト・彩度）
+const FinishShader = {
+  uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.56) }, uSat: { value: 1.08 }, uCon: { value: 1.06 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uBlur; uniform vec2 uCenter; uniform float uSat; uniform float uCon; varying vec2 vUv;
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uBlur > 0.001) {
+        vec2 d = vUv - uCenter;
+        float k = uBlur * 0.06 * smoothstep(0.1, 0.7, length(d));
+        vec3 acc = c;
+        for (int i = 1; i < 8; i++) acc += texture2D(tDiffuse, vUv - d * k * float(i) / 7.0).rgb;
+        c = acc / 8.0;
+      }
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, uSat);
+      c = max(vec3(0.0), (c - 0.18) * uCon + 0.18);
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
 const tmp = new THREE.Vector3();
 
 function W2(s, w) {
@@ -69,12 +135,25 @@ function init(canvas) {
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, sunA: { value: 0 } },
+    uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, sunA: { value: 0 },
+      skyTex: { value: null }, useTex: { value: 0 }, uOff: { value: 0 }, gain: { value: new THREE.Vector3(1, 1, 1) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunA;
-      void main(){ float h = clamp(vP.y*1.6+0.05,0.0,1.0); vec3 c = mix(bot, top, pow(h,0.7));
-        float d = max(dot(normalize(vP), sunDir),0.0); c += sunCol * (pow(d, 8.0)*0.35 + pow(d, 400.0)*2.0) * sunA;
-        gl_FragColor = vec4(c,1.0); }`,
+      uniform sampler2D skyTex; uniform float useTex; uniform float uOff; uniform vec3 gain;
+      void main(){ vec3 n = normalize(vP);
+        float h = clamp(n.y*1.6+0.05,0.0,1.0); vec3 c = mix(bot, top, pow(h,0.7));
+        if (useTex > 0.5) {
+          float lon = atan(-n.z, n.x);
+          float lat = asin(clamp(n.y, -1.0, 1.0));
+          float u = fract(lon / 6.2831853 + uOff);
+          float v = clamp((1.5707963 - lat) / 3.14159265 / 0.625, 0.0, 0.998);
+          c = texture2D(skyTex, vec2(u, 1.0 - v)).rgb * gain;
+        }
+        float d = max(dot(n, sunDir),0.0); c += sunCol * (pow(d, 8.0)*0.25*(1.0-useTex) + pow(d, 900.0)*6.0) * sunA;
+        gl_FragColor = vec4(c,1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
   sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), skyMat);
   sky.frustumCulled = false;
@@ -86,7 +165,38 @@ function init(canvas) {
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 320 });
   sun.shadow.bias = -0.0005;
   scene.add(hemi, sun, sun.target);
+  maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  // 写真の素材は先に読み込んでおく（タイトル画面のあいだに終わる）
+  for (const u of ['textures/turf.jpg', 'textures/grass.jpg', 'textures/dirt.jpg']) photoTex(u, true);
+  for (const k of Object.keys(SKIES)) if (SKIES[k].tex) photoTex(SKIES[k].tex, false);
+  pmrem = new THREE.PMREMGenerator(renderer);
+  // カメラ効果（光のにじみ・スピードのぼかし・色の調子）。重い端末では使わない
+  try {
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.addPass(new RenderPass(scene, camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.55, 0.92);
+    composer.addPass(bloom);
+    finish = new ShaderPass(FinishShader);
+    composer.addPass(finish);
+    composer.addPass(new OutputPass());
+  } catch (e) {
+    composer = null;
+  }
   return true;
+}
+
+// 空の写真から、まわりの光（映り込み・やわらかい光）を作る
+function skyEnv(key, S) {
+  if (envCache[key]) return envCache[key];
+  const sc = new THREE.Scene();
+  const m = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat.clone());
+  m.material.uniforms = THREE.UniformsUtils.clone(skyMat.uniforms);
+  m.material.uniforms.skyTex.value = skyMat.uniforms.skyTex.value;
+  m.material.uniforms.sunA.value = 0;
+  sc.add(m);
+  const rt = pmrem.fromScene(sc, 0, 0.1, 100);
+  envCache[key] = rt.texture;
+  return rt.texture;
 }
 
 function setLowQuality(v) {
@@ -94,7 +204,8 @@ function setLowQuality(v) {
   if (!renderer) return;
   renderer.shadowMap.enabled = !low;
   sun.castShadow = !low;
-  scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; });
+  lastSize = '';
 }
 
 // ---- コース（帯・ラチ・ハロン棒・ゴール板・スタンド・木・山） ----
@@ -116,9 +227,11 @@ function buildWorld(C, skyKey) {
   skyMat.uniforms.bot.value.set(S.bot);
   skyMat.uniforms.sunCol.value.set(S.sun);
   skyMat.uniforms.sunA.value = S.sunA;
-  scene.fog = new THREE.Fog(S.fog, 120, 950);
+  scene.fog = new THREE.Fog(S.fog, 160, 1300);
   hemi.color.set(S.hemiSky);
   hemi.intensity = S.hemi;
+  scene.environment = null;
+  if (finish) finish.uniforms.uSat.value = S.sat || 1.0;
   sun.color.set(S.sun);
   sun.intensity = S.sunI;
   renderer.toneMappingExposure = S.exp;
@@ -126,11 +239,27 @@ function buildWorld(C, skyKey) {
   const az = homeTh + S.rel * C.dir;
   sunDir.set(Math.cos(az) * Math.cos(S.alt), Math.sin(S.alt), -Math.sin(az) * Math.cos(S.alt));
   skyMat.uniforms.sunDir.value.copy(sunDir);
+  skyMat.uniforms.useTex.value = 0;
+  if (S.tex) {
+    // 写真の中の太陽が、ゲームの太陽の向きに来るように回す
+    skyMat.uniforms.uOff.value = S.u - az / (Math.PI * 2);
+    skyMat.uniforms.gain.value.fromArray(S.gain);
+    const key = skyKey;
+    const t = photoTex(S.tex, false);
+    const apply = () => {
+      if (!world || world.userData.sky !== key) return;
+      skyMat.uniforms.skyTex.value = t;
+      skyMat.uniforms.useTex.value = 1;
+      scene.environment = skyEnv(key + ':' + skyMat.uniforms.uOff.value.toFixed(3), S);
+      scene.environmentIntensity = S.env;
+    };
+    world.userData.sky = key;
+    if (t.image && t.image.width) apply();
+    else t.userData.ready.then((ok) => ok && apply());
+  }
 
   // 地面
-  const grassTex = canvasTex(512, 512, (g, w, h) => grassFill(g, w, h, '#4b8a39', 9000));
-  grassTex.repeat.set(160, 160);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1, color: '#b7c99a' }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200), groundMat(photoTex('textures/grass.jpg', true), 3.2, { tint: '#c4d0a8' }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.12;
   ground.receiveShadow = true;
@@ -150,32 +279,21 @@ function buildWorld(C, skyKey) {
     for (let s = sMin; s <= sMax; s += 2) {
       const a = W2(s, w0), b = W2(s, w1);
       pos.push(a.x, y, a.z, b.x, y, b.z);
-      uv.push(0, s / texLen, 1, s / texLen);
+      uv.push(s, s);
       if (n) { const i = n * 2; idx.push(i - 2, i, i - 1, i - 1, i, i + 1); }
       n++;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('sCoord', new THREE.Float32BufferAttribute(uv, 1));
     g.setIndex(idx);
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
     world.add(m);
   };
-  const turfTex = canvasTex(256, 512, (g, w, h) => {
-    grassFill(g, w, h, '#4f9a3c', 6000);
-    g.fillStyle = 'rgba(255,255,230,0.11)'; // 刈り込みのしま
-    g.fillRect(0, 0, w, h / 2);
-  });
-  const dirtTex = canvasTex(256, 256, (g, w, h) => {
-    const r = rng(5);
-    g.fillStyle = '#a5805a';
-    g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,235,200,0.25)' : 'rgba(70,45,25,0.3)'; g.fillRect(r() * w, r() * h, 1.5, 1.5); }
-  });
-  const turfMat = new THREE.MeshStandardMaterial({ map: turfTex, roughness: 0.95, color: '#c8d8b0', side: THREE.DoubleSide });
-  const dirtMat = new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1, side: THREE.DoubleSide });
+  const turfMat = groundMat(photoTex('textures/turf.jpg', true), 2.4, { stripe: 1, tint: '#d8e6c4', rough: 0.9 });
+  const dirtMat = groundMat(photoTex('textures/dirt.jpg', true), 2.0, { tint: '#c9a888', rough: 1 });
   if (C.surface === 'dirt') {
     ribbon(-0.8, C.width + 1.5, 0.0, dirtMat, 12);
     ribbon(C.width + 1.5, C.width + 28, 0.0, turfMat, 12);
@@ -273,7 +391,8 @@ function buildWorld(C, skyKey) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 26, 0.4), concrete);
     pillar.position.set(-6, 13, D * 28);
     grp.add(wall, seats, back, roof, pillar);
-    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // スタンドは影を落とすだけ（受けると、影の範囲の端が三角に写る）
+    grp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     world.add(grp);
   }
 
@@ -322,7 +441,7 @@ function buildWorld(C, skyKey) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
-    const tint = new THREE.Color(col).lerp(new THREE.Color(S.fog), skyKey === 'day' ? 0.15 : 0.45);
+    const tint = new THREE.Color(col).lerp(new THREE.Color(S.fog), skyKey === 'day' ? 0.4 : 0.55);
     world.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: tint, side: THREE.DoubleSide, fog: false })));
   }
 
@@ -374,11 +493,17 @@ function setRace(r, d) {
 function render(o) {
   if (!race) return null;
   const { W, H, dpr, time, cam, pov } = o;
-  const px = Math.round(W * dpr), py = Math.round(H * dpr);
-  const cv = renderer.domElement;
-  if (cv.width !== px || cv.height !== py) renderer.setSize(W, H, false);
-  renderer.setPixelRatio(low ? Math.min(dpr, 1) : Math.min(dpr, 1.5));
-  if (cv.width !== Math.round(W * renderer.getPixelRatio())) renderer.setSize(W, H, false);
+  const pr = low ? Math.min(dpr, 1) : Math.min(dpr, 1.5);
+  const sizeKey = W + 'x' + H + '@' + pr;
+  if (sizeKey !== lastSize) {
+    lastSize = sizeKey;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(W, H, false);
+    if (composer) {
+      composer.setPixelRatio(pr);
+      composer.setSize(W, H);
+    }
+  }
 
   // 馬
   for (const m of horses) {
@@ -425,7 +550,15 @@ function render(o) {
   sun.position.set(fx + sunDir.x * 150, sunDir.y * 150 + 5, fz + sunDir.z * 150);
   sun.target.position.set(fx, 0, fz);
   sky.position.copy(camera.position);
-  renderer.render(scene, camera);
+  if (composer && !low) {
+    // スピードが出るほど、画面の外側を放射状にぼかす（地平線の消える点を中心に）
+    finish.uniforms.uBlur.value = Math.max(0, Math.min(1, ((o.speed || 0) - 15.5) / 3.5));
+    tmp.set(c.x + Math.cos(th) * 500, 0, c.z - Math.sin(th) * 500).project(camera);
+    finish.uniforms.uCenter.value.set(tmp.x * 0.5 + 0.5, tmp.y * 0.5 + 0.5);
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 
   // 2D で重ねる物の位置：近い馬の名前、自分の馬のハミ（手綱の先）
   const out = { labels: [], bits: null };
@@ -455,5 +588,10 @@ function render(o) {
   return out;
 }
 
-window.View3D = { init, setRace, render, setLowQuality, get lowQuality() { return low; } };
+// 写真の素材がすべて読み込み終わったら解決する
+function ready() {
+  return Promise.all(Object.values(texCache).map((t) => t.userData.ready));
+}
+
+window.View3D = { init, setRace, render, setLowQuality, ready, get lowQuality() { return low; } };
 window.dispatchEvent(new Event('view3d-ready'));

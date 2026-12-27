@@ -10,6 +10,7 @@ on:
       - 'css/**'
       - 'js/**'
       - 'lang/**'
+      - 'textures/**'
       - 'scripts/build-web.js'
       - '.github/workflows/pages.yml'
   workflow_dispatch:

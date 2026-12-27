@@ -12,6 +12,7 @@ on:
       - 'css/**'
       - 'js/**'
       - 'lang/**'
+      - 'textures/**'
       - 'ios/**'
       - 'scripts/**'
       - 'package.json'

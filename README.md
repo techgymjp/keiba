@@ -185,6 +185,8 @@ All rights reserved. 著作権はテックジム株式会社に帰属します�
 | `js/view3d.js` | レースの 3D 描画（three.js / WebGL）。コース・スタンド・木・馬群を 3D で描く。WebGL が使えない端末や重すぎる端末では、`render.js` の 2D の描画に戻る |
 | `js/horse3d.js` | 馬と騎手の 3D モデル（基本図形の組み合わせ）とギャロップの動き |
 | `js/lib/three.module.min.js` | three.js 0.170.0（MIT。`js/lib/three.LICENSE.txt`） |
+| `js/lib/addons/` | three.js のカメラ効果の部品（光のにじみ・仕上げ。MIT） |
+| `textures/` | 3D の空・芝・ダートの写真素材（CC0。出どころは `textures/CREDITS.txt`） |
 | `js/render.js` | 2D の描画（WebGL が使えないとき）、手元の手綱・手・ムチ、ミニマップ |
 | `js/audio.js` | WebAudio による合成音（オリジナルのファンファーレ、蹄音、歓声、ムチ、ゲート） |
 | `js/game.js` | 進行管理、入力、実況、HUD、セーブ |

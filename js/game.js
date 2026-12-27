@@ -948,7 +948,7 @@
     let r3 = null;
     if (use3D) {
       ctx.clearRect(0, 0, W, H);
-      r3 = View3D.render({ W, H, dpr: DPR, time: t, cam, pov: true, labels: true });
+      r3 = View3D.render({ W, H, dpr: DPR, time: t, cam, pov: true, labels: true, speed: phase === 'race' ? p.v : 0 });
       drawLabels(r3.labels);
     } else {
       Render.draw(ctx, W, H, { race, cam, time: t, labels: true, sky: curDef.sky });
