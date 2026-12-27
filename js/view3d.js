@@ -164,6 +164,7 @@ function init(canvas) {
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 320 });
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.03;
   scene.add(hemi, sun, sun.target);
   maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   // 写真の素材は先に読み込んでおく（タイトル画面のあいだに終わる）
@@ -916,7 +917,7 @@ function render(o) {
     const ph = (((time * (h.v / 6.5) + m.userData.phase) % 1) + 1) % 1;
     poseHorse(m, ph, Math.min(1, h.v / 10));
     m.visible = !(h.isPlayer && !pov && !o.showPlayer);
-    m.userData.jockey.visible = !(h.isPlayer && pov);
+    m.userData.setJockeyVisible(!(h.isPlayer && pov));
   }
   gateMesh.visible = !!o.gateWorld;
   crowdTime.value = time;
@@ -984,7 +985,7 @@ function render(o) {
     if (pm) {
       pm.updateMatrixWorld(true);
       out.bits = [-1, 1].map((z) => {
-        tmp.set(1.42, 1.72, z * 0.1).applyMatrix4(pm.userData.body.matrixWorld);
+        pm.userData.bits[z < 0 ? 0 : 1].getWorldPosition(tmp);
         tmp.project(camera);
         return { x: (tmp.x * 0.5 + 0.5) * W, y: (-tmp.y * 0.5 + 0.5) * H };
       });
