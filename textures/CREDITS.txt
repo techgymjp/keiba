@@ -6,3 +6,8 @@
 - turf.jpg  : ambientCG「Grass005」https://ambientcg.com/a/Grass005
 - grass.jpg : ambientCG「Grass001」https://ambientcg.com/a/Grass001
 - dirt.jpg  : ambientCG「Ground054」https://ambientcg.com/a/Ground054
+- leaves.jpg / leaves-a.jpg : ambientCG「LeafSet024」https://ambientcg.com/a/LeafSet024
+  （葉を並べ直して、ひと房の画像にしたもの）
+- bark.jpg     : ambientCG「Bark014」https://ambientcg.com/a/Bark014
+- concrete.jpg : ambientCG「Concrete034」https://ambientcg.com/a/Concrete034
+- tuft.jpg / tuft-a.jpg : ambientCG「Foliage001」https://ambientcg.com/a/Foliage001
