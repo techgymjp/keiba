@@ -627,9 +627,21 @@
 
   // ---- メインループ ----
   let lastTs = performance.now();
+  // 描画が重い端末では、影や細部を省いて軽くする（レース中の平均フレーム時間で判断）
+  let perfN = 0, perfSum = 0;
+  function watchPerf(raw) {
+    if (Render.lowQuality || paused || phase !== 'race' || raw <= 0 || raw > 200) return;
+    perfSum += raw;
+    if (++perfN < 120) return;
+    if (perfSum / perfN > 26) Render.setLowQuality(true);
+    perfN = 0;
+    perfSum = 0;
+  }
   function frame(ts) {
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    const raw = ts - lastTs;
+    const dt = Math.min(0.05, raw / 1000);
     lastTs = ts;
+    watchPerf(raw);
     if (!paused) update(dt);
     draw();
     requestAnimationFrame(frame);

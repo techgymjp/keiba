@@ -25,7 +25,9 @@
       th += k;
     }
     mapBounds = null;
+    homeTh = trackAt(course.length - 150).th;
   }
+  let homeTh = 0;
 
   function trackAt(s) {
     let p = s + OFF;
@@ -66,7 +68,45 @@
       pattern: h.isPlayer ? 1 : (r >>> 14) % 4,
       cap: FRAME_COLORS[h.frame],
       phase: ((r >>> 18) % 100) / 100,
+      socks: (r >>> 25) % 16 < 5 ? (r >>> 21) & 15 : 0, // 白い脚（ビット＝脚）
     };
+  }
+
+  // ---- 色の小道具 ----
+  const _rgb = {}, _col = {};
+  function rgbOf(c) {
+    let v = _rgb[c];
+    if (!v) {
+      const n = parseInt(c.slice(1), 16);
+      v = _rgb[c] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    return v;
+  }
+  // f < 0 で暗く、f > 0 で明るく
+  function shade(c, f) {
+    const key = c + f;
+    let v = _col[key];
+    if (!v) {
+      const [r, g, b] = rgbOf(c), t = f < 0 ? 0 : 255, a = Math.abs(f);
+      v = _col[key] = `rgb(${Math.round(r + (t - r) * a)},${Math.round(g + (t - g) * a)},${Math.round(b + (t - b) * a)})`;
+    }
+    return v;
+  }
+  // 遠くの色をかすみの色へ寄せる（t は 0.04 刻みにまとめて使い回す）
+  function hazeCol(c, hz, t) {
+    const q = Math.round(t * 25);
+    if (!q) return c;
+    const key = c + '|' + hz + '|' + q;
+    let v = _col[key];
+    if (!v) {
+      const [r, g, b] = rgbOf(c), a = q / 25;
+      v = _col[key] = `rgb(${Math.round(r + (hz[0] - r) * a)},${Math.round(g + (hz[1] - g) * a)},${Math.round(b + (hz[2] - b) * a)})`;
+    }
+    return v;
+  }
+  // 毛色に合うたてがみ・尾の色
+  function maneOf(coat) {
+    return coat === '#9e8f84' ? '#d8d2c8' : shade(coat, -0.62);
   }
 
   // 背景（遠景）を一度だけ生成
@@ -80,35 +120,113 @@
     bgCanvas.height = hgt;
     const g = bgCanvas.getContext('2d');
     const rnd = Sim.mulberry32(42);
-    // 山並み
-    g.fillStyle = '#9fb4c7';
-    g.beginPath();
-    g.moveTo(0, hgt);
-    let y = hgt * 0.45;
-    for (let x = 0; x <= period; x += 8) {
-      y += (rnd() - 0.5) * hgt * 0.06;
-      y = Math.min(hgt * 0.7, Math.max(hgt * 0.2, y));
-      const wrapFix = x > period - 200 ? (hgt * 0.45 - y) * ((x - (period - 200)) / 200) : 0;
-      g.lineTo(x, y + wrapFix);
-    }
-    g.lineTo(period, hgt);
-    g.fill();
-    // ビル群（府中の街並み）
-    for (let i = 0; i < 70; i++) {
-      const bx = rnd() * period, bw = 10 + rnd() * 30, bh = hgt * (0.12 + rnd() * 0.3);
-      g.fillStyle = rnd() < 0.5 ? '#b9c3cc' : '#a8b2bb';
-      g.fillRect(bx, hgt - bh, bw, bh);
-    }
-    // 木立
-    g.fillStyle = '#3d6b3a';
-    for (let x = 0; x < period; x += 6) {
-      const th = hgt * (0.1 + 0.12 * Math.abs(Math.sin(x * 0.013) + Math.sin(x * 0.047) * 0.5) + rnd() * 0.05);
+    // 山並み（遠い山ほど空の色に近く、淡い）
+    const ridge = (col, base, amp, rough) => {
+      g.fillStyle = col;
       g.beginPath();
-      g.arc(x, hgt - th * 0.5, th * 0.6, 0, Math.PI * 2);
+      g.moveTo(0, hgt);
+      let y = hgt * base, v = 0;
+      for (let x = 0; x <= period; x += 6) {
+        v = v * 0.86 + (rnd() - 0.5) * rough;
+        y += v * hgt;
+        y = Math.min(hgt * (base + amp), Math.max(hgt * (base - amp), y));
+        const wrapFix = x > period - 240 ? (hgt * base - y) * ((x - (period - 240)) / 240) : 0;
+        g.lineTo(x, y + wrapFix);
+      }
+      g.lineTo(period, hgt);
       g.fill();
+    };
+    ridge('#b6c6d4', 0.3, 0.16, 0.05);
+    ridge('#99adbf', 0.48, 0.14, 0.04);
+    // 街並み（窓の並びと、日の当たる面・陰の面）
+    for (let i = 0; i < 90; i++) {
+      const bx = rnd() * period, bw = 8 + rnd() * 28, bh = hgt * (0.1 + rnd() * 0.32);
+      const tone = 168 + Math.floor(rnd() * 34);
+      g.fillStyle = `rgb(${tone},${tone + 8},${tone + 15})`;
+      g.fillRect(bx, hgt - bh, bw, bh);
+      g.fillStyle = 'rgba(60,70,90,0.18)';
+      g.fillRect(bx + bw * 0.62, hgt - bh, bw * 0.38, bh);
+      g.fillStyle = 'rgba(70,85,110,0.22)';
+      for (let wy = hgt - bh + 3; wy < hgt - 4; wy += 4) g.fillRect(bx + 2, wy, bw - 4, 1);
     }
-    g.fillStyle = '#2f5a2e';
+    // 木立（丸い茂みを重ね、上は明るく下は暗く）
+    const tg = g.createLinearGradient(0, hgt * 0.55, 0, hgt);
+    tg.addColorStop(0, '#4f7d45');
+    tg.addColorStop(1, '#2c5229');
+    for (let x = 0; x < period; x += 4) {
+      const th = hgt * (0.1 + 0.12 * Math.abs(Math.sin(x * 0.013) + Math.sin(x * 0.047) * 0.5) + rnd() * 0.06);
+      const r = th * (0.45 + rnd() * 0.25);
+      g.fillStyle = tg;
+      g.beginPath();
+      g.arc(x, hgt - th * 0.5, r, 0, Math.PI * 2);
+      g.fill();
+      if (rnd() < 0.5) {
+        g.fillStyle = 'rgba(150,190,120,0.22)';
+        g.beginPath();
+        g.arc(x - r * 0.3, hgt - th * 0.5 - r * 0.35, r * 0.45, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.fillStyle = '#2b4f29';
     g.fillRect(0, hgt - hgt * 0.08, period, hgt * 0.08);
+  }
+
+  // 雲（ふくらみのある積雲。空ごとに一度だけ作る）
+  let cloudKey = '', cloudSprites = [];
+  function buildClouds(SK) {
+    if (cloudKey === SK.cloud) return;
+    cloudKey = SK.cloud;
+    cloudSprites = [];
+    const rnd = Sim.mulberry32(7);
+    for (let n = 0; n < 5; n++) {
+      const cw = 360, ch = 140;
+      const cv = document.createElement('canvas');
+      cv.width = cw;
+      cv.height = ch;
+      const g = cv.getContext('2d');
+      const puffs = [];
+      const cnt = 12 + Math.floor(rnd() * 6);
+      const span = 0.55 + rnd() * 0.4;
+      for (let i = 0; i < cnt; i++) {
+        const t = rnd();
+        const hump = Math.sin(Math.PI * t);
+        const r = 14 + (10 + rnd() * 26) * hump;
+        const x = cw / 2 + (t - 0.5) * (cw - 90) * span;
+        puffs.push([x, ch - 32 - r * (0.35 + rnd() * 0.5) - hump * 18 * rnd(), r]);
+      }
+      // 平らな底
+      puffs.push([cw / 2, ch - 30, 0, (cw - 90) * span * 0.5]);
+      const grad = g.createLinearGradient(0, 20, 0, ch - 30);
+      grad.addColorStop(0, SK.cloud);
+      grad.addColorStop(1, SK.cloudShade);
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, cw, ch - 30);
+      g.clip();
+      g.fillStyle = grad;
+      g.beginPath();
+      for (const [x, y, r, ew] of puffs) {
+        if (ew) {
+          g.moveTo(x + ew, y);
+          g.ellipse(x, y, ew, 16, 0, 0, Math.PI * 2);
+          continue;
+        }
+        g.moveTo(x + r, y);
+        g.arc(x, y, r, 0, Math.PI * 2);
+      }
+      g.fill();
+      // 日の当たる縁
+      g.fillStyle = 'rgba(255,255,255,0.22)';
+      g.beginPath();
+      for (const [x, y, r] of puffs) {
+        if (!r) continue;
+        g.moveTo(x - r * 0.15 + r * 0.6, y - r * 0.25);
+        g.arc(x - r * 0.15, y - r * 0.25, r * 0.6, 0, Math.PI * 2);
+      }
+      g.fill();
+      g.restore();
+      cloudSprites.push(cv);
+    }
   }
 
   function inHome(s) {
@@ -116,11 +234,23 @@
   }
 
   // 空の色（昼・夕暮れ・ナイター）
+  // sun: 太陽の向き（ホームストレッチの向きからの角度）と高さ、影の長さ（物の高さに対する比）
   const SKIES = {
-    day: { top: '#3f86d8', bottom: '#cfe6f7', cloud: 'rgba(255,255,255,0.85)', tint: null },
-    dusk: { top: '#4d5f9e', bottom: '#f6c48a', cloud: 'rgba(255,214,170,0.75)', tint: 'rgba(255,140,60,0.10)' },
-    night: { top: '#050a1f', bottom: '#1f2b52', cloud: 'rgba(120,130,170,0.25)', tint: 'rgba(5,10,40,0.38)' },
+    day: { top: '#2f78d0', mid: '#79afe6', bottom: '#d8ebf8', cloud: '#ffffff', cloudShade: '#c3cfdf', haze: [206, 222, 236], hazeMax: 0.32,
+      sun: { rel: 2.4, alt: 0.75, glow: '255,250,230', ga: 0.25, disc: null }, shadowLen: 0.45, shadowA: 0.3, tint: null },
+    dusk: { top: '#3e4f8f', mid: '#b98a9a', bottom: '#f8c88c', cloud: '#ffe0bc', cloudShade: '#a98190', haze: [240, 192, 150], hazeMax: 0.42,
+      sun: { rel: -0.5, alt: 0.035, glow: '255,175,95', ga: 0.75, disc: '#fff3d0' }, shadowLen: 2.6, shadowA: 0.32, tint: 'rgba(255,140,60,0.08)' },
+    night: { top: '#050a1f', mid: '#0e1636', bottom: '#1f2b52', cloud: '#3a4266', cloudShade: '#1c2240', haze: [40, 50, 80], hazeMax: 0.5,
+      sun: null, shadowLen: 0.3, shadowA: 0.35, tint: 'rgba(5,10,40,0.38)' },
   };
+  let sunAz = 0; // 太陽の方位（世界座標）
+  let P = null, SKY = null, ctx0 = null;
+  let LQ = false; // 軽量表示（影・芝の粒・近い馬の細部・太陽の光を省く）
+  function setLowQuality(v) {
+    LQ = !!v;
+    window.Render.lowQuality = LQ;
+  }
+  let glowCanvas = null, glowKey = ''; // 描画中の投影関数と空
 
   // ---- メイン描画 ----
   // st: { race, cam:{s,x,h,yaw,roll}, rider:{...}, gate, time }
@@ -145,6 +275,7 @@
       return project(p.x, p.y, h || 0);
     }
 
+    ctx0 = ctx;
     ctx.save();
     if (cam.roll) {
       ctx.translate(cx, H * 0.7);
@@ -154,25 +285,65 @@
 
     // 空
     const SK = SKIES[st.sky] || SKIES.day;
-    const sky = ctx.createLinearGradient(0, horizon - H * 0.6, 0, horizon);
+    SKY = SK;
+    P = project;
+    const sky = ctx.createLinearGradient(0, horizon - H * 0.7, 0, horizon);
     sky.addColorStop(0, SK.top);
+    sky.addColorStop(0.6, SK.mid);
     sky.addColorStop(1, SK.bottom);
     ctx.fillStyle = sky;
     ctx.fillRect(-W, -H, W * 3, horizon + H + 2);
-    // 雲
     const period = Math.round(Math.PI * 2 * F);
     const scroll = ((-thc * F) % period + period) % period;
-    ctx.fillStyle = SK.cloud;
+    // 太陽（光のにじみ）
+    let sunX = null, sunY = 0;
+    if (SK.sun && !LQ) {
+      sunAz = homeTh + SK.sun.rel * (C ? C.dir : 1);
+      let da = thc - sunAz;
+      da = ((da + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      if (Math.abs(da) < 1.3) {
+        sunX = cx + Math.tan(da) * F;
+        sunY = horizon - Math.tan(SK.sun.alt) * F;
+        const R = H * 0.75;
+        if (glowKey !== SK.sun.glow) {
+          glowKey = SK.sun.glow;
+          glowCanvas = document.createElement('canvas');
+          glowCanvas.width = glowCanvas.height = 128;
+          const g = glowCanvas.getContext('2d');
+          const gl = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+          gl.addColorStop(0, `rgba(${SK.sun.glow},${SK.sun.ga})`);
+          gl.addColorStop(0.25, `rgba(${SK.sun.glow},${SK.sun.ga * 0.4})`);
+          gl.addColorStop(1, `rgba(${SK.sun.glow},0)`);
+          g.fillStyle = gl;
+          g.fillRect(0, 0, 128, 128);
+        }
+        // 地平線より下は地面で隠れるので、見える部分だけ貼る
+        const x0 = Math.max(-W * 0.1, sunX - R), x1 = Math.min(W * 1.1, sunX + R);
+        const y0 = sunY - R, y1 = Math.min(horizon + 2, sunY + R);
+        if (x1 > x0 && y1 > y0) {
+          const s2 = 128 / (R * 2);
+          ctx.drawImage(glowCanvas, (x0 - sunX + R) * s2, (y0 - sunY + R) * s2, (x1 - x0) * s2, (y1 - y0) * s2, x0, y0, x1 - x0, y1 - y0);
+        }
+        if (SK.sun.disc) {
+          ctx.fillStyle = SK.sun.disc;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, H * 0.035, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    // 雲
+    buildClouds(SK);
     for (let i = 0; i < 9; i++) {
       const bx = ((i * period) / 9 + scroll * 0.98) % period - period / 2 + cx;
+      const spr = cloudSprites[i % cloudSprites.length];
+      const sc = (0.75 + (i % 4) * 0.22) * (H / 540);
+      const cw = spr.width * sc, chh = spr.height * sc;
       for (const k of [0, period, -period]) {
         const x = bx + k;
-        if (x < -300 || x > W + 300) continue;
-        const y = horizon - H * (0.22 + (i % 3) * 0.08);
-        ctx.beginPath();
-        ctx.ellipse(x, y, 70 + (i % 4) * 25, 16, 0, 0, Math.PI * 2);
-        ctx.ellipse(x + 40, y - 10, 45, 18, 0, 0, Math.PI * 2);
-        ctx.fill();
+        if (x < -cw || x > W + cw) continue;
+        const y = horizon - H * (0.2 + (i % 3) * 0.085);
+        ctx.drawImage(spr, x - cw / 2, y - chh * 0.75, cw, chh);
       }
     }
     // 遠景
@@ -181,8 +352,15 @@
     for (let x = scroll - period; x < W + period; x += period) {
       ctx.drawImage(bgCanvas, x - period / 2 + cx - Math.floor((cx) / period) * period, horizon - bgH + 1);
     }
+    // 地平線のかすみ
+    const hz = SK.haze;
+    const hg = ctx.createLinearGradient(0, horizon - bgH * 1.3, 0, horizon + 2);
+    hg.addColorStop(0, `rgba(${hz[0]},${hz[1]},${hz[2]},0)`);
+    hg.addColorStop(1, `rgba(${hz[0]},${hz[1]},${hz[2]},${SK.hazeMax * 0.8})`);
+    ctx.fillStyle = hg;
+    ctx.fillRect(-W, horizon - bgH * 1.3, W * 3, bgH * 1.3 + 2);
     // 地面の基本色
-    ctx.fillStyle = '#4f8a3c';
+    ctx.fillStyle = hazeCol('#4f8a3c', hz, SK.hazeMax);
     ctx.fillRect(-W, horizon, W * 3, H * 2);
 
     // セグメント（遠い順に描くため、全要素を奥行きで並べ替える）
@@ -199,7 +377,8 @@
     }
     const WS = [-70, -26, -9, -0.8, C.width + 1.5, 40];
     const rows = segs.map((sv) => WS.map((w) => projSW(sv, w, 0)));
-    const ops = [];
+    const ops = [], groundOps = [], shadowOps = [];
+    const fogOf = (d) => Math.min(1, Math.max(0, (d - 25) / 230)) ** 0.8 * SK.hazeMax;
     const NEAR = 0.3;
     const ok4 = (a, b, c, d) => a.fwd > NEAR && b.fwd > NEAR && c.fwd > NEAR && d.fwd > NEAR;
     for (let i = segs.length - 1; i > 0; i--) {
@@ -208,13 +387,32 @@
       const band = Math.floor((sFar + sNear) / 12) % 2 === 0;
       const depth = Math.max(projSW(sFar, 10, 0).fwd, projSW(sNear, 10, 0).fwd);
       if (depth > NEAR) {
-        ops.push({ d: depth, f: () => {
+        const fog = fogOf(depth);
+        groundOps.push({ d: depth, f: () => {
           // ダートのレースは本馬場が砂、外側が芝コース。芝のレースは内側にダートコース
           const cols = C.surface === 'dirt'
             ? [band ? '#4c8a3a' : '#478437', band ? '#4c8a3a' : '#478437', band ? '#5b9a42' : '#55943e', band ? '#b08a5e' : '#a88257', band ? '#3f9b3a' : '#378f33']
             : [band ? '#4c8a3a' : '#478437', band ? '#9b7650' : '#94704a', band ? '#5b9a42' : '#55943e', band ? '#3f9b3a' : '#378f33', band ? '#4d8d3e' : '#48873a'];
           for (let j = 0; j < 5; j++) {
-            if (ok4(far[j], far[j + 1], near[j + 1], near[j])) quad(ctx, far[j], far[j + 1], near[j + 1], near[j], cols[j]);
+            if (ok4(far[j], far[j + 1], near[j + 1], near[j])) quad(ctx, far[j], far[j + 1], near[j + 1], near[j], hazeCol(cols[j], hz, fog));
+          }
+          // 近くの地面に、芝の色むら・砂の粒
+          if (depth < 22 && !LQ) {
+            for (let j = 1; j < 5; j++) {
+              const a = far[j], b = far[j + 1], c = near[j + 1], d = near[j];
+              if (!ok4(a, b, c, d)) continue;
+              const sand = C.surface === 'dirt' ? j === 3 : j === 1;
+              const sz = Math.max(1, Math.min(6, d.k * 0.035));
+              let hh = hash(Math.round(sFar * 4) * 31 + j);
+              for (let i = 0; i < 7; i++) {
+                hh = hash(hh + i);
+                const u = (hh & 1023) / 1023, v = ((hh >>> 10) & 1023) / 1023;
+                const top = lerpP(a, b, u), bot = lerpP(d, c, u);
+                const q = lerpP(top, bot, v);
+                ctx.fillStyle = sand ? ((hh >>> 20) & 1 ? 'rgba(90,60,35,0.35)' : 'rgba(230,205,160,0.3)') : ((hh >>> 20) & 1 ? 'rgba(20,60,15,0.28)' : 'rgba(170,220,120,0.18)');
+                ctx.fillRect(q.sx, q.sy, sz * (sand ? 1 : 2.4), sand ? sz : sz * 0.45);
+              }
+            }
           }
           // 決勝線
           if (sFar >= C.length && sNear < C.length) {
@@ -239,11 +437,15 @@
         // スタンドは 6m 格子で別に描く
       } else if (Math.floor(sNear / 25) !== Math.floor(sFar / 25)) {
         const ts = Math.floor(sFar / 25) * 25, tw = 55 + (hash(Math.floor(sFar / 25)) % 30);
-        ops.push({ d: projSW(ts, tw, 0).fwd, f: () => tree(ctx, projSW, ts, tw) });
+        const td = projSW(ts, tw, 0).fwd;
+        ops.push({ d: td, f: () => tree(ctx, projSW, ts, tw) });
+        if (td > NEAR) shadowOps.push(() => groundShadow(ts, tw, 9, 2.4));
       }
       if (Math.floor(sNear / 40) !== Math.floor(sFar / 40)) {
         const ts = Math.floor(sFar / 40) * 40 + 13, tw = -40 - (hash(Math.floor(sFar / 40) + 9) % 20);
-        ops.push({ d: projSW(ts, tw, 0).fwd, f: () => tree(ctx, projSW, ts, tw) });
+        const td = projSW(ts, tw, 0).fwd;
+        ops.push({ d: td, f: () => tree(ctx, projSW, ts, tw) });
+        if (td > NEAR) shadowOps.push(() => groundShadow(ts, tw, 9, 2.4));
       }
       if (st.gateWorld && 0.5 < sFar && 0.5 >= sNear) ops.push({ d: projSW(0.5, 10, 0).fwd, f: () => gateWorld(ctx, projSW, st.race ? st.race.N : 18) });
     }
@@ -261,9 +463,17 @@
         const hs = h.s - 1.2;
         if (hs < cam.s - back || hs > cam.s + DRAW) continue;
         const d = projSW(hs, h.x, 0).fwd;
-        if (d > 1.2) ops.push({ d: d - 0.02, f: () => drawHorse(ctx, projSW, h, hs, st) });
+        if (d > 1.2) {
+          ops.push({ d: d - 0.02, f: () => drawHorse(ctx, projSW, h, hs, st) });
+          shadowOps.push(() => groundShadow(hs, h.x, 2.4, 0.5));
+        }
       }
     }
+    // 地面 → 影 → 立っている物（遠い順）
+    groundOps.sort((a, b) => b.d - a.d);
+    for (const op of groundOps) op.f();
+    ctx.fillStyle = `rgba(20,30,20,${SK.shadowA})`;
+    if (!LQ) for (const f of shadowOps) f();
     ops.sort((a, b) => b.d - a.d);
     for (const op of ops) op.f();
     if (SK.tint) {
@@ -271,6 +481,32 @@
       ctx.fillRect(-W, -H, W * 3, H * 3);
     }
     ctx.restore();
+  }
+
+
+  // 地面に落ちる影（高さ ht の物、幅 wd）。太陽と反対の向きへ伸ばす
+  function groundShadow(s, w, ht, wd) {
+    const b = worldAt(s, w);
+    const L = ht * SKY.shadowLen;
+    const dx = -Math.cos(sunAz), dy = -Math.sin(sunAz);
+    const nx = -dy, ny = dx;
+    const hw = wd / 2;
+    const pts = [
+      [b.x + nx * hw - dx * hw * 0.6, b.y + ny * hw - dy * hw * 0.6],
+      [b.x + nx * hw * 0.8 + dx * L, b.y + ny * hw * 0.8 + dy * L],
+      [b.x + dx * (L + hw * 0.6), b.y + dy * (L + hw * 0.6)],
+      [b.x - nx * hw * 0.8 + dx * L, b.y - ny * hw * 0.8 + dy * L],
+      [b.x - nx * hw - dx * hw * 0.6, b.y - ny * hw - dy * hw * 0.6],
+    ];
+    ctx0.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const q = P(pts[i][0], pts[i][1], 0);
+      if (q.fwd < 0.5) return;
+      if (i) ctx0.lineTo(q.sx, q.sy);
+      else ctx0.moveTo(q.sx, q.sy);
+    }
+    ctx0.closePath();
+    ctx0.fill();
   }
 
   function quad(ctx, a, b, c, d, color, seam) {
@@ -410,15 +646,48 @@
     return { sx: a.sx + (b.sx - a.sx) * t, sy: a.sy + (b.sy - a.sy) * t };
   }
 
+  // 木（形の違う数本をあらかじめ絵にしておき、拡大縮小して貼る）
+  const treeSprites = [];
+  function treeSprite(n) {
+    if (treeSprites[n]) return treeSprites[n];
+    const TW = 200, TH = 220, k = 18; // 1m = 18px、木の高さ 9m を 162px に
+    const cv = document.createElement('canvas');
+    cv.width = TW;
+    cv.height = TH;
+    const g = cv.getContext('2d');
+    const bx = TW / 2, by = TH - 4, hgt = 9 * k, top = by - hgt;
+    g.fillStyle = '#4a3220';
+    g.beginPath();
+    g.moveTo(bx - k * 0.32, by);
+    g.lineTo(bx - k * 0.16, by - hgt * 0.5);
+    g.lineTo(bx + k * 0.16, by - hgt * 0.5);
+    g.lineTo(bx + k * 0.32, by);
+    g.fill();
+    const hs = hash(n * 977 + 13);
+    const lobes = [[0, 0.55, 1], [-0.55, 0.45, 0.75], [0.55, 0.47, 0.78], [-0.25, 0.25, 0.7], [0.3, 0.22, 0.68], [0.05, 0.08, 0.6]];
+    const tones = ['#25521f', '#2f6528', '#3d7a32', '#5a9446'];
+    for (let t = 0; t < tones.length; t++) {
+      g.fillStyle = tones[t];
+      g.beginPath();
+      for (let i = 0; i < lobes.length; i++) {
+        const [lx, ly, lr] = lobes[i];
+        const jit = (((hs >>> (i * 3)) & 7) - 3.5) * 0.04;
+        const r = k * 2.1 * lr * (1 - t * 0.2);
+        const x = bx + k * 2.3 * (lx + jit) - t * k * 0.35;
+        const y = top + hgt * (ly + jit + 0.1) - t * k * 0.45;
+        g.moveTo(x + r, y);
+        g.arc(x, y, r, 0, Math.PI * 2);
+      }
+      g.fill();
+    }
+    return (treeSprites[n] = { cv, k, bx, by });
+  }
   function tree(ctx, projSW, s, w) {
-    const base = projSW(s, w, 0), top = projSW(s, w, 9);
+    const base = projSW(s, w, 0);
     if (base.fwd <= 1) return;
-    ctx.fillStyle = '#5a3d22';
-    ctx.fillRect(base.sx - base.k * 0.3, top.sy + (base.sy - top.sy) * 0.6, base.k * 0.6, (base.sy - top.sy) * 0.4);
-    ctx.fillStyle = '#2f6b2c';
-    ctx.beginPath();
-    ctx.ellipse(top.sx, top.sy + (base.sy - top.sy) * 0.35, base.k * 3, (base.sy - top.sy) * 0.45, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const sp = treeSprite(hash(Math.round(s * 13 + w * 7)) % 4);
+    const sc = base.k / sp.k;
+    ctx.drawImage(sp.cv, base.sx - sp.bx * sc, base.sy - sp.by * sc, sp.cv.width * sc, sp.cv.height * sc);
   }
 
   function gateWorld(ctx, projSW, n) {
@@ -444,112 +713,311 @@
   }
 
   // ---- 他馬（後ろ姿） ----
+  // 寸法はメートル（地面から上へ）。m() で画面の大きさに
+  const HIND = [[-1, 0], [1, 0.45]], FORE = [[-1, 1.6], [1, 2.1]];
   function drawHorse(ctx, projSW, h, s, st) {
     const p = projSW(s, h.x, 0);
     if (p.fwd < 1.2) return;
     const k = p.k;
     if (k < 0.6) return;
     const look = h._look || (h._look = horseLook(h, st.race.seed));
+    const run = Math.min(1, h.v / 10);
     const gal = (st.time * (h.v / 7) + look.phase) * Math.PI * 2;
-    const bob = Math.sin(gal * 2) * 0.06 * Math.min(1, h.v / 10);
+    const bob = Math.sin(gal * 2) * 0.06 * run;
     const X = p.sx, Y = p.sy;
     const m = (v) => v * k;
-    // 影
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath();
-    ctx.ellipse(X, Y, m(0.55), m(0.12), 0, 0, Math.PI * 2);
+    const px = (dx) => X + dx * k;
+    const py = (hh) => Y - hh * k;
+    const coat = look.coat, mane = maneOf(coat);
+    const fog = Math.min(1, Math.max(0, (p.fwd - 25) / 230)) ** 0.8 * SKY.hazeMax;
+
+    // 遠い馬は簡単な形で
+    if (k < 6) {
+      ctx.fillStyle = hazeCol(coat, SKY.haze, fog);
+      ctx.fillRect(px(-0.26), py(1.05), m(0.16), m(1.05));
+      ctx.fillRect(px(0.1), py(1.05), m(0.16), m(1.05));
+      ctx.beginPath();
+      ctx.ellipse(X, py(1.38 + bob), m(0.42), m(0.4), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f4f4f0';
+      ctx.fillRect(px(-0.34), py(1.98 + bob), m(0.68), m(0.22));
+      ctx.fillStyle = look.silk1;
+      ctx.beginPath();
+      ctx.ellipse(X, py(2.22 + bob), m(0.27), m(0.2), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = look.cap;
+      ctx.beginPath();
+      ctx.arc(X, py(2.5 + bob), m(0.13), 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    const hi = k >= 26 && !LQ; // 近い馬だけ細部まで
+    // 脚（gallop の位相で、持ち上がった脚は先が上へ折れて裏が見える）
+    const leg = (side, off, isFore) => {
+      const lift = Math.max(0, Math.sin(gal + off)) * run;
+      const sx = side * (isFore ? 0.13 : 0.2);
+      const top = isFore ? 1.0 : 1.15;
+      const hock = (isFore ? 0.52 : 0.58) + lift * 0.22;
+      const fet = 0.13 + lift * (isFore ? 0.62 : 0.5);
+      const xin = -side * lift * 0.04;
+      const base = isFore ? shade(coat, -0.3) : coat;
+      const sock = look.socks & (1 << ((isFore ? 2 : 0) + (side > 0 ? 1 : 0)));
+      ctx.fillStyle = hazeCol(base, SKY.haze, fog);
+      ctx.beginPath();
+      ctx.moveTo(px(sx - 0.1), py(top));
+      ctx.lineTo(px(sx + 0.1), py(top));
+      ctx.lineTo(px(sx + 0.055 + xin), py(hock));
+      ctx.lineTo(px(sx + 0.04 + xin), py(fet));
+      ctx.lineTo(px(sx - 0.04 + xin), py(fet));
+      ctx.lineTo(px(sx - 0.06 + xin), py(hock));
+      ctx.closePath();
+      ctx.fill();
+      if (sock && hi) {
+        ctx.fillStyle = '#ecebe6';
+        ctx.fillRect(px(sx - 0.045 + xin), py(fet + 0.22), m(0.09), m(0.22));
+      }
+      // 蹄（持ち上がると裏が見える）
+      if (!hi) return;
+      ctx.fillStyle = lift > 0.35 ? '#7d7468' : '#2a2420';
+      ctx.beginPath();
+      ctx.ellipse(px(sx + xin), py(fet - 0.03), m(0.06), m(lift > 0.35 ? 0.05 : 0.04), 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const [sd, off] of FORE) leg(sd, off, true);
+    for (const [sd, off] of HIND) leg(sd, off, false);
+
+    // 走るときに飛ぶ芝・砂
+    if (run > 0.8 && hi) {
+      const dirt = C.surface === 'dirt';
+      if (dirt) {
+        ctx.fillStyle = 'rgba(205,175,135,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(X, py(0.25), m(0.7), m(0.28), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = dirt ? '#a07d55' : '#5c4a30';
+      for (let i = 0; i < 5; i++) {
+        const f = (st.time * 2.1 + look.phase + i * 0.21) % 1;
+        const hh = hash(h.num * 31 + i);
+        const dx = ((hh & 255) / 255 - 0.5) * 0.7;
+        const up = f * (1 - f) * 4 * (0.35 + ((hh >>> 8) & 3) * 0.1);
+        const sz = m(0.035 + f * 0.03);
+        ctx.fillRect(px(dx * (1 + f)), py(up), sz, sz);
+      }
+    }
+
+    // トモ（左右のふくらみ。左上から光が当たる）
+    const rb = bob;
+    const shapeRump = () => {
+      ctx.beginPath();
+      ctx.moveTo(px(0), py(1.71 + rb));
+      ctx.bezierCurveTo(px(-0.12), py(1.81 + rb), px(-0.37), py(1.79 + rb), px(-0.43), py(1.55 + rb));
+      ctx.bezierCurveTo(px(-0.48), py(1.32 + rb), px(-0.4), py(1.08 + rb), px(-0.25), py(0.97 + rb));
+      ctx.lineTo(px(-0.04), py(1.04 + rb));
+      ctx.lineTo(px(0.04), py(1.04 + rb));
+      ctx.lineTo(px(0.25), py(0.97 + rb));
+      ctx.bezierCurveTo(px(0.4), py(1.08 + rb), px(0.48), py(1.32 + rb), px(0.43), py(1.55 + rb));
+      ctx.bezierCurveTo(px(0.37), py(1.79 + rb), px(0.12), py(1.81 + rb), px(0), py(1.71 + rb));
+      ctx.closePath();
+    };
+    shapeRump();
+    if (!hi) {
+      ctx.fillStyle = hazeCol(coat, SKY.haze, fog);
+      ctx.fill();
+    } else {
+    const rg = ctx.createRadialGradient(px(-0.16), py(1.58 + rb), m(0.03), px(-0.05), py(1.45 + rb), m(0.62));
+    rg.addColorStop(0, hazeCol(shade(coat, 0.3), SKY.haze, fog));
+    rg.addColorStop(0.6, hazeCol(coat, SKY.haze, fog));
+    rg.addColorStop(1, hazeCol(shade(coat, -0.3), SKY.haze, fog));
+    ctx.fillStyle = rg;
     ctx.fill();
-    // 脚
-    ctx.fillStyle = look.coat;
-    const legs = [-0.22, -0.08, 0.08, 0.22];
-    legs.forEach((lx, i) => {
-      const lift = Math.max(0, Math.sin(gal + i * 1.3)) * 0.35 * Math.min(1, h.v / 8);
-      ctx.fillRect(X + m(lx) - m(0.05), Y - m(1.0), m(0.1), m(1.0 - lift));
-      ctx.fillStyle = '#222';
-      ctx.fillRect(X + m(lx) - m(0.055), Y - m(0.12 + lift), m(0.11), m(0.1));
-      ctx.fillStyle = look.coat;
-    });
-    const by = Y - m(1.35 + bob);
-    // 尻
+    }
+    // 真ん中の溝
+    if (hi) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = Math.max(1, m(0.025));
     ctx.beginPath();
-    ctx.ellipse(X, by, m(0.42), m(0.42), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(X, by + m(0.08), m(0.03), m(0.36), 0, 0, Math.PI * 2);
-    ctx.fill();
-    // しっぽ
-    ctx.strokeStyle = '#1d140e';
-    ctx.lineWidth = Math.max(1, m(0.12));
-    ctx.beginPath();
-    ctx.moveTo(X, by - m(0.25));
-    ctx.quadraticCurveTo(X + m(Math.sin(gal) * 0.25), by + m(0.2), X + m(Math.sin(gal + 1) * 0.15), by + m(0.6));
+    ctx.moveTo(px(0), py(1.7 + rb));
+    ctx.lineTo(px(0), py(1.08 + rb));
     ctx.stroke();
-    // ゼッケン
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(X - m(0.4), by - m(0.5), m(0.8), m(0.22));
+    }
+
+    // 尻尾（付け根は細く、毛先へ広がる。走ると左右に揺れる）
+    const sw = Math.sin(gal) * 0.12 * (0.4 + run);
+    const tc = hazeCol(mane, SKY.haze, fog);
+    ctx.fillStyle = tc;
+    ctx.beginPath();
+    ctx.moveTo(px(-0.045), py(1.7 + rb));
+    ctx.bezierCurveTo(px(-0.06), py(1.45 + rb), px(-0.13 + sw * 0.4), py(1.2 + rb), px(-0.15 + sw), py(0.9 + rb));
+    // 毛先のぎざぎざ
+    for (let i = 0; i <= 6; i++) {
+      const x = -0.15 + (0.3 * i) / 6 + sw;
+      ctx.lineTo(px(x), py((i % 2 ? 0.86 : 0.93) + rb - Math.abs(i - 3) * 0.012));
+    }
+    ctx.bezierCurveTo(px(0.13 + sw * 0.4), py(1.2 + rb), px(0.06), py(1.45 + rb), px(0.045), py(1.7 + rb));
+    ctx.closePath();
+    ctx.fill();
+    if (hi) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = Math.max(1, m(0.012));
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(px(i * 0.012), py(1.66 + rb));
+        ctx.quadraticCurveTo(px(i * 0.03 + sw * 0.4), py(1.25 + rb), px(i * 0.05 + sw), py(0.92 + rb));
+        ctx.stroke();
+      }
+    }
+
+    // 鞍の下のゼッケン（トモの上に見える白い布）
+    ctx.fillStyle = '#f4f4f0';
+    ctx.beginPath();
+    ctx.moveTo(px(-0.4), py(1.78 + rb));
+    ctx.lineTo(px(0.4), py(1.78 + rb));
+    ctx.lineTo(px(0.35), py(2.02 + rb));
+    ctx.lineTo(px(-0.35), py(2.02 + rb));
+    ctx.closePath();
+    ctx.fill();
     if (k > 8) {
       ctx.fillStyle = '#111';
-      ctx.font = `bold ${m(0.18)}px sans-serif`;
+      ctx.font = `bold ${m(0.17)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(h.num), X, by - m(0.39));
+      ctx.fillText(String(h.num), X, py(1.9 + rb));
     }
-    // 騎手
-    const jy = by - m(0.75);
-    const lean = h.effort > 0 ? Math.sin(gal * 2) * 0.06 : 0;
-    // ブーツ
-    ctx.fillStyle = '#f4f4f4';
-    ctx.fillRect(X - m(0.42), jy + m(0.05), m(0.12), m(0.25));
-    ctx.fillRect(X + m(0.3), jy + m(0.05), m(0.12), m(0.25));
-    // 胴（勝負服）
-    ctx.fillStyle = look.silk1;
+
+    // 騎手（前かがみ。追うと上体が上下する）
+    const pump = h.effort > 0 ? Math.sin(gal * 2) * 0.05 : 0;
+    const jb = rb * 0.3 + pump;
+    // ブーツ（短いあぶみで膝が高い）
+    for (const sd of [-1, 1]) {
+      ctx.fillStyle = '#1c1c1c';
+      ctx.beginPath();
+      ctx.moveTo(px(sd * 0.36), py(1.72 + rb));
+      ctx.lineTo(px(sd * 0.45), py(1.75 + rb));
+      ctx.lineTo(px(sd * 0.42), py(2.04 + jb));
+      ctx.lineTo(px(sd * 0.32), py(2.02 + jb));
+      ctx.closePath();
+      ctx.fill();
+      if (hi) {
+        ctx.fillStyle = '#b8935e';
+        ctx.fillRect(px(sd * 0.375 - 0.05), py(2.04 + jb), m(0.1), m(0.04));
+      }
+      // 白いズボン（膝から尻）
+      ctx.fillStyle = '#efeee8';
+      ctx.beginPath();
+      ctx.moveTo(px(sd * 0.32), py(2.02 + jb));
+      ctx.lineTo(px(sd * 0.43), py(2.05 + jb));
+      ctx.lineTo(px(sd * 0.34), py(2.18 + jb));
+      ctx.lineTo(px(sd * 0.1), py(2.16 + jb));
+      ctx.lineTo(px(sd * 0.1), py(2.06 + jb));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#e2e0d8';
     ctx.beginPath();
-    ctx.ellipse(X, jy - m(0.2 + lean), m(0.27), m(0.3), 0, 0, Math.PI * 2);
+    ctx.ellipse(X, py(2.12 + jb), m(0.2), m(0.08), 0, 0, Math.PI * 2);
     ctx.fill();
+    // 背中（勝負服）
+    const torso = () => {
+      ctx.beginPath();
+      ctx.moveTo(px(-0.17), py(2.12 + jb));
+      ctx.bezierCurveTo(px(-0.26), py(2.2 + jb), px(-0.3), py(2.34 + jb), px(-0.26), py(2.42 + jb));
+      ctx.quadraticCurveTo(px(0), py(2.5 + jb), px(0.26), py(2.42 + jb));
+      ctx.bezierCurveTo(px(0.3), py(2.34 + jb), px(0.26), py(2.2 + jb), px(0.17), py(2.12 + jb));
+      ctx.closePath();
+    };
+    torso();
+    ctx.fillStyle = look.silk1;
+    ctx.fill();
+    if (hi) {
+      ctx.save();
+      torso();
+      ctx.clip();
+    }
     ctx.fillStyle = look.silk2;
     if (look.pattern === 1) {
-      ctx.fillRect(X - m(0.26), jy - m(0.3 + lean), m(0.52), m(0.08));
-      ctx.fillRect(X - m(0.24), jy - m(0.12 + lean), m(0.48), m(0.07));
+      // 横じま
+      for (const hy of [2.2, 2.34]) ctx.fillRect(px(-0.32), py(hy + 0.04 + jb), m(0.64), m(0.06));
     } else if (look.pattern === 2) {
-      ctx.fillRect(X - m(0.05), jy - m(0.48 + lean), m(0.1), m(0.56));
+      // 縦じま
+      ctx.fillRect(px(-0.05), py(2.5 + jb), m(0.1), m(0.4));
     } else if (look.pattern === 3) {
-      ctx.save();
-      ctx.translate(X, jy - m(0.2 + lean));
-      ctx.rotate(0.7);
-      ctx.fillRect(-m(0.3), -m(0.05), m(0.6), m(0.1));
-      ctx.restore();
+      // たすき
+      ctx.beginPath();
+      ctx.moveTo(px(-0.3), py(2.4 + jb));
+      ctx.lineTo(px(-0.16), py(2.46 + jb));
+      ctx.lineTo(px(0.3), py(2.18 + jb));
+      ctx.lineTo(px(0.16), py(2.12 + jb));
+      ctx.closePath();
+      ctx.fill();
     }
-    // 帽子
+    // 服のしわと陰（右下を暗く）
+    if (hi) {
+    const tg = ctx.createLinearGradient(px(-0.3), py(2.45 + jb), px(0.3), py(2.12 + jb));
+    tg.addColorStop(0, 'rgba(255,255,255,0.2)');
+    tg.addColorStop(0.5, 'rgba(255,255,255,0)');
+    tg.addColorStop(1, 'rgba(0,0,0,0.3)');
+    ctx.fillStyle = tg;
+    ctx.fillRect(px(-0.32), py(2.52 + jb), m(0.64), m(0.42));
+    ctx.restore();
+    }
+    // 肩と袖（腕は前へ伸びている）
+    const sleeve = look.pattern === 1 || look.pattern === 2 ? look.silk2 : look.silk1;
+    const arm = h.effort > 0 ? Math.sin(gal * 2 + 0.6) * 0.03 : 0;
+    for (const sd of [-1, 1]) {
+      ctx.fillStyle = sleeve;
+      ctx.beginPath();
+      ctx.ellipse(px(sd * 0.27), py(2.37 + jb + arm), m(0.085), m(0.075), 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (!hi) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath();
+      ctx.ellipse(px(sd * 0.29), py(2.34 + jb + arm), m(0.06), m(0.04), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 首と帽子（ヘルメットに枠の色のカバー）
+    ctx.fillStyle = '#c99a78';
+    ctx.fillRect(px(-0.05), py(2.53 + jb), m(0.1), m(0.06));
     ctx.fillStyle = look.cap;
     ctx.beginPath();
-    ctx.arc(X, jy - m(0.55 + lean), m(0.13), 0, Math.PI * 2);
+    ctx.ellipse(X, py(2.58 + jb), m(0.135), m(0.12), 0, 0, Math.PI * 2);
     ctx.fill();
     if (h.frame === 1 || h.frame === 2) {
       ctx.strokeStyle = '#999';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    if (hi) {
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.beginPath();
+      ctx.ellipse(px(-0.04), py(2.63 + jb), m(0.06), m(0.04), -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      // ゴーグルのゴム
+      ctx.fillStyle = '#222';
+      ctx.fillRect(px(-0.13), py(2.56 + jb), m(0.26), m(0.025));
+    }
     // ムチ
     if (h.whipTimer > 0.4) {
       ctx.strokeStyle = '#222';
       ctx.lineWidth = Math.max(1, m(0.03));
       ctx.beginPath();
-      ctx.moveTo(X + m(0.2), jy - m(0.2));
-      ctx.lineTo(X + m(0.55), jy + m(0.35));
+      ctx.moveTo(px(0.3), py(2.3 + jb));
+      ctx.lineTo(px(0.62), py(1.75 + jb));
       ctx.stroke();
     }
     // 近い馬には馬名
     if (st.labels && k > 22 && k < 400) {
+      const jy = py(2.75 + jb);
       ctx.font = `bold ${Math.min(16, 6 + k * 0.08)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       const label = h.num + ' ' + h.name;
       const tw = ctx.measureText(label).width;
-      ctx.fillRect(X - tw / 2 - 4, jy - m(0.95) - 14, tw + 8, 16);
+      ctx.fillRect(X - tw / 2 - 4, jy - 16, tw + 8, 16);
       ctx.fillStyle = '#fff';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, X, jy - m(0.95) - 6);
+      ctx.fillText(label, X, jy - 8);
     }
   }
 
@@ -563,81 +1031,166 @@
     const pump = rd.effort > 0 ? Math.sin(rd.gal * 2 + 0.6) * u * 3 : 0;
     const topY = H - u * 33 + bob + headUp + pump * 0.4;
     const coat = rd.coat || '#6b3c1e';
+    const mane = maneOf(coat);
+    const dark = shade(coat, -0.45), lite = shade(coat, 0.2);
 
-    // 首
-    ctx.fillStyle = coat;
-    ctx.beginPath();
-    ctx.moveTo(cx - u * 26, H + 2);
-    ctx.bezierCurveTo(cx - u * 20, H - u * 14, cx - u * 9, topY + u * 8, cx - u * 6.5, topY + u * 2);
-    ctx.lineTo(cx + u * 6.5, topY + u * 2);
-    ctx.bezierCurveTo(cx + u * 9, topY + u * 8, cx + u * 20, H - u * 14, cx + u * 26, H + 2);
-    ctx.closePath();
+    // 首（付け根が太く、頭へ向かって細くなる）
+    const neck = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx - u * 26, H + 2);
+      ctx.bezierCurveTo(cx - u * 20, H - u * 14, cx - u * 9, topY + u * 8, cx - u * 6.5, topY + u * 2);
+      ctx.lineTo(cx + u * 6.5, topY + u * 2);
+      ctx.bezierCurveTo(cx + u * 9, topY + u * 8, cx + u * 20, H - u * 14, cx + u * 26, H + 2);
+      ctx.closePath();
+    };
+    neck();
+    const ng = ctx.createLinearGradient(cx - u * 26, 0, cx + u * 26, 0);
+    ng.addColorStop(0, dark);
+    ng.addColorStop(0.3, coat);
+    ng.addColorStop(0.42, lite);
+    ng.addColorStop(0.6, coat);
+    ng.addColorStop(1, dark);
+    ctx.fillStyle = ng;
     ctx.fill();
-    // 陰影
-    const sh = ctx.createLinearGradient(cx - u * 26, 0, cx + u * 26, 0);
-    sh.addColorStop(0, 'rgba(0,0,0,0.35)');
-    sh.addColorStop(0.45, 'rgba(255,255,255,0.08)');
-    sh.addColorStop(1, 'rgba(0,0,0,0.35)');
-    ctx.fillStyle = sh;
-    ctx.fill();
+    // 首の筋肉のふくらみと毛づや（上から光が当たる）
+    ctx.save();
+    neck();
+    ctx.clip();
+    for (const sd of [-1, 1]) {
+      const mx = cx + sd * u * 11, my = H - u * 12;
+      const mg = ctx.createRadialGradient(mx - sd * u * 2, my - u * 4, u * 1, mx, my, u * 14);
+      mg.addColorStop(0, 'rgba(255,255,255,0.16)');
+      mg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = mg;
+      ctx.fillRect(mx - u * 16, my - u * 16, u * 32, u * 32);
+    }
+    // 頭に近いほど少し暗い（首の付け根に日が当たる）
+    const vg = ctx.createLinearGradient(0, topY, 0, H);
+    vg.addColorStop(0, 'rgba(0,0,0,0.25)');
+    vg.addColorStop(0.35, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(cx - u * 27, topY, u * 54, H - topY);
+    // 汗（スタミナが減ると、手綱の当たるあたりがうっすら白く泡立つ）
+    if (rd.stamina != null && rd.stamina < 35) {
+      const a = Math.min(0.32, ((35 - rd.stamina) / 35) * 0.32);
+      ctx.fillStyle = `rgba(248,246,238,${a})`;
+      for (const sd of [-1, 1]) {
+        ctx.beginPath();
+        for (let i = 0; i < 7; i++) {
+          const t = i / 6;
+          const x = cx + sd * u * (8.4 + t * 4.5) + Math.sin(i * 2.3) * u * 0.4;
+          const y = topY + u * (8 + t * 13);
+          ctx.moveTo(x + u * 1.1, y);
+          ctx.ellipse(x, y, u * (0.7 + (i % 3) * 0.25), u * 0.35, sd * 0.9, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
     // 頭頂部と額
-    ctx.fillStyle = coat;
+    const hg = ctx.createRadialGradient(cx - u * 1.5, topY + u * 0.5, u * 0.5, cx, topY + u * 1.5, u * 7);
+    hg.addColorStop(0, lite);
+    hg.addColorStop(1, coat);
+    ctx.fillStyle = hg;
     ctx.beginPath();
     ctx.ellipse(cx, topY + u * 1.5, u * 6.8, u * 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 耳
+    // 耳（外側は毛色、内側は暗く毛が生えている）
     const earT = rd.effort < 0 ? -0.15 : rd.stamina < 20 ? 0.5 : 0.05;
     for (const sd of [-1, 1]) {
       ctx.save();
       ctx.translate(cx + sd * u * 3.6, topY);
       ctx.rotate(sd * (0.25 + earT) + Math.sin(rd.gal) * 0.05);
-      ctx.fillStyle = coat;
+      const eg = ctx.createLinearGradient(-u * 1.4, 0, u * 1.4, 0);
+      eg.addColorStop(0, sd < 0 ? lite : coat);
+      eg.addColorStop(1, sd < 0 ? coat : dark);
+      ctx.fillStyle = eg;
       ctx.beginPath();
-      ctx.moveTo(-u * 1.4, 0);
-      ctx.quadraticCurveTo(-u * 0.6, -u * 6, 0, -u * 7);
-      ctx.quadraticCurveTo(u * 0.6, -u * 6, u * 1.4, 0);
+      ctx.moveTo(-u * 1.5, 0);
+      ctx.bezierCurveTo(-u * 1.6, -u * 3, -u * 0.6, -u * 6.2, 0, -u * 7.2);
+      ctx.bezierCurveTo(u * 0.6, -u * 6.2, u * 1.6, -u * 3, u * 1.5, 0);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillStyle = 'rgba(25,15,10,0.55)';
       ctx.beginPath();
-      ctx.moveTo(-u * 0.6, -u * 0.5);
-      ctx.quadraticCurveTo(0, -u * 5, 0, -u * 5.5);
-      ctx.quadraticCurveTo(0, -u * 5, u * 0.6, -u * 0.5);
+      ctx.moveTo(-u * 0.8, -u * 0.4);
+      ctx.quadraticCurveTo(-u * 0.5, -u * 4.4, 0, -u * 5.8);
+      ctx.quadraticCurveTo(u * 0.5, -u * 4.4, u * 0.8, -u * 0.4);
       ctx.fill();
+      // 耳の中の毛
+      ctx.strokeStyle = 'rgba(230,220,205,0.35)';
+      ctx.lineWidth = Math.max(1, u * 0.18);
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * u * 0.3, -u * 0.6);
+        ctx.quadraticCurveTo(i * u * 0.5, -u * 2.2, i * u * 0.15, -u * 3.6);
+        ctx.stroke();
+      }
       ctx.restore();
     }
-    // 頭絡（額革）
-    ctx.strokeStyle = '#1a1a1a';
-    ctx.lineWidth = u * 0.9;
+    // 頭絡（革の額革。白いふちどり）
+    ctx.strokeStyle = '#2a1a10';
+    ctx.lineWidth = u * 1.1;
     ctx.beginPath();
     ctx.moveTo(cx - u * 6.4, topY + u * 2.2);
     ctx.quadraticCurveTo(cx, topY + u * 0.2, cx + u * 6.4, topY + u * 2.2);
     ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = u * 0.35;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = u * 0.3;
     ctx.stroke();
-    // メンコ風の前髪
-    ctx.strokeStyle = '#1b120c';
-    ctx.lineWidth = u * 0.5;
-    for (let i = 0; i < 5; i++) {
+    // 頬革（額革から下へ）
+    ctx.strokeStyle = '#2a1a10';
+    ctx.lineWidth = u * 0.9;
+    for (const sd of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(cx - u * 1 + i * u * 0.5, topY + u * 0.5);
-      ctx.quadraticCurveTo(cx + Math.sin(rd.gal + i) * u, topY + u * 3, cx - u * 0.8 + i * u * 0.6, topY + u * 4.5);
+      ctx.moveTo(cx + sd * u * 6.2, topY + u * 2.2);
+      ctx.quadraticCurveTo(cx + sd * u * 7.6, topY + u * 4.5, cx + sd * u * 7.5, topY + u * 6.5);
       ctx.stroke();
     }
-    // たてがみ
-    ctx.strokeStyle = '#1b120c';
-    ctx.lineWidth = u * 0.7;
-    for (let i = 0; i < 26; i++) {
-      const t = i / 25;
-      const y = topY + u * 4 + t * (H - topY - u * 4);
-      const xw = u * (1.5 + t * 2.5);
-      const wave = Math.sin(rd.gal * 2 + i * 0.7) * u * (0.8 + t * 1.6);
+    // 前髪（額革の下へ垂れる）
+    ctx.strokeStyle = mane;
+    ctx.lineWidth = u * 0.45;
+    for (let i = 0; i < 7; i++) {
       ctx.beginPath();
-      ctx.moveTo(cx - xw * 0.2, y);
-      ctx.quadraticCurveTo(cx - xw + wave, y + u * 1.2, cx - xw * 1.8 + wave * 1.5, y + u * 2.6);
+      ctx.moveTo(cx - u * 1.2 + i * u * 0.4, topY + u * 0.4);
+      ctx.quadraticCurveTo(cx + Math.sin(rd.gal + i) * u * 0.8, topY + u * 2.8, cx - u * 1 + i * u * 0.45 + Math.sin(rd.gal * 2 + i) * u * 0.4, topY + u * 4.6);
       ctx.stroke();
     }
+    // たてがみ（首の右側へ流れる。束ごとに揺れる）
+    ctx.fillStyle = mane;
+    ctx.beginPath();
+    ctx.moveTo(cx - u * 0.9, topY + u * 3.5);
+    ctx.lineTo(cx + u * 0.9, topY + u * 3.5);
+    ctx.lineTo(cx + u * 1.6, H + 2);
+    ctx.lineTo(cx - u * 1.4, H + 2);
+    ctx.closePath();
+    ctx.fill();
+    const locks = 30;
+    for (let i = 0; i < locks; i++) {
+      const t = i / (locks - 1);
+      const y = topY + u * 4 + t * (H - topY - u * 3);
+      const len = u * (2.2 + t * 4.5);
+      const wave = Math.sin(rd.gal * 2 + i * 0.9) * u * (0.4 + t * 1.2);
+      const x0 = cx + u * (0.3 - t * 0.4);
+      ctx.fillStyle = i % 3 === 1 ? shade(mane, 0.1) : i % 3 === 2 ? shade(mane, -0.2) : mane;
+      ctx.beginPath();
+      ctx.moveTo(x0 - u * 0.5, y - u * 0.8);
+      ctx.quadraticCurveTo(x0 + len * 0.5, y - u * 0.6 + wave * 0.3, x0 + len + wave, y + u * (1.8 + t * 1.8));
+      ctx.quadraticCurveTo(x0 + len * 0.5, y + u * (1.9 + t), x0 - u * 0.5, y + u * 1.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 首のつけ根を通る胸がい（革のストラップ）
+    ctx.strokeStyle = '#3b2414';
+    ctx.lineWidth = u * 1.3;
+    ctx.beginPath();
+    ctx.moveTo(cx - u * 21, H - u * 2);
+    ctx.quadraticCurveTo(cx, H - u * 10, cx + u * 21, H - u * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = u * 0.3;
+    ctx.stroke();
 
     // 手綱と手
     const bitL = { x: cx - u * 7.5, y: topY + u * 6 };
@@ -646,14 +1199,41 @@
     const hy = H - u * 7 + handBack - pump + bob * 0.5;
     const hL = { x: cx - u * 14, y: hy };
     const hR = { x: cx + u * 14, y: hy };
-    ctx.strokeStyle = '#3a2412';
-    ctx.lineWidth = u * 1.0;
     const slack = rd.effort < 0 ? 0 : u * 3;
     for (const [b, hnd] of [[bitL, hL], [bitR, hR]]) {
+      const mx = (b.x + hnd.x) / 2, my = (b.y + hnd.y) / 2 + slack;
+      // 革の部分
+      ctx.strokeStyle = '#3a2412';
+      ctx.lineWidth = u * 1.0;
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
-      ctx.quadraticCurveTo((b.x + hnd.x) / 2, (b.y + hnd.y) / 2 + slack, hnd.x, hnd.y);
+      ctx.quadraticCurveTo(mx, my, hnd.x, hnd.y);
       ctx.stroke();
+      // 手で持つところのゴム（滑り止めの凹凸）
+      const q = (t) => ({
+        x: (1 - t) * (1 - t) * b.x + 2 * (1 - t) * t * mx + t * t * hnd.x,
+        y: (1 - t) * (1 - t) * b.y + 2 * (1 - t) * t * my + t * t * hnd.y,
+      });
+      ctx.strokeStyle = '#1f3a24';
+      ctx.lineWidth = u * 1.25;
+      ctx.beginPath();
+      const g0 = q(0.62);
+      ctx.moveTo(g0.x, g0.y);
+      for (let t = 0.66; t <= 1.001; t += 0.04) {
+        const pt = q(t);
+        ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = u * 0.25;
+      for (let t = 0.64; t < 0.98; t += 0.05) {
+        const a = q(t), c = q(t + 0.01);
+        const nx = -(c.y - a.y), ny = c.x - a.x, nl = Math.hypot(nx, ny) || 1;
+        ctx.beginPath();
+        ctx.moveTo(a.x - (nx / nl) * u * 0.6, a.y - (ny / nl) * u * 0.6);
+        ctx.lineTo(a.x + (nx / nl) * u * 0.6, a.y + (ny / nl) * u * 0.6);
+        ctx.stroke();
+      }
     }
     // ムチ（右手）
     const wa = rd.whipAnim;
@@ -671,6 +1251,12 @@
     ctx.moveTo(0, 0);
     ctx.lineTo(0, -u * 22);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = u * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.2, -u * 1);
+    ctx.lineTo(-u * 0.2, -u * 21);
+    ctx.stroke();
     ctx.fillStyle = '#111';
     ctx.fillRect(-u * 0.9, -u * 23.5, u * 1.8, u * 2.5);
     ctx.restore();
@@ -680,21 +1266,48 @@
       ctx.textAlign = 'center';
       ctx.fillText(window.I18N ? I18N.t('fx.whip') : '!', cx + u * 30, H - u * 22);
     }
-    // 手袋と袖
+    // 袖（勝負服。しわの陰）と手袋
     for (const hnd of [hL, hR]) {
-      ctx.fillStyle = '#0b3d91';
+      const sd = hnd.x < cx ? -1 : 1;
       ctx.beginPath();
       ctx.moveTo(hnd.x - u * 3, hnd.y + u * 1);
-      ctx.lineTo(hnd.x + (hnd.x < cx ? -u * 10 : u * 10), H + 2);
-      ctx.lineTo(hnd.x + (hnd.x < cx ? -u * 2 : u * 18), H + 2);
+      ctx.lineTo(hnd.x + (sd < 0 ? -u * 10 : u * 10), H + 2);
+      ctx.lineTo(hnd.x + (sd < 0 ? -u * 2 : u * 18), H + 2);
       ctx.lineTo(hnd.x + u * 3, hnd.y + u * 1);
+      ctx.closePath();
+      const sg = ctx.createLinearGradient(hnd.x - u * 8, 0, hnd.x + u * 10, 0);
+      sg.addColorStop(0, '#0a2f72');
+      sg.addColorStop(0.45, '#1450b4');
+      sg.addColorStop(1, '#082866');
+      ctx.fillStyle = sg;
       ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+      ctx.lineWidth = u * 0.35;
+      for (let i = 1; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(hnd.x + sd * u * (i * 1.5 - 4), hnd.y + u * (2 + i * 2.5));
+        ctx.quadraticCurveTo(hnd.x + sd * u * (i * 1.5 - 1), hnd.y + u * (3 + i * 2.5), hnd.x + sd * u * (i * 1.5 + 2), hnd.y + u * (2.2 + i * 2.5));
+        ctx.stroke();
+      }
+      // 袖口（黄色）
       ctx.fillStyle = '#ffd23f';
       ctx.fillRect(hnd.x - u * 3, hnd.y + u * 1.2, u * 6, u * 1.2);
-      ctx.fillStyle = '#f5f5f5';
+      // 手袋（握りこぶし。指の境目）
+      const gg = ctx.createRadialGradient(hnd.x - u * 0.8, hnd.y - u * 0.8, u * 0.3, hnd.x, hnd.y, u * 3.2);
+      gg.addColorStop(0, '#ffffff');
+      gg.addColorStop(1, '#cfcfcf');
+      ctx.fillStyle = gg;
       ctx.beginPath();
       ctx.ellipse(hnd.x, hnd.y, u * 3, u * 2.2, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+      ctx.lineWidth = u * 0.22;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(hnd.x + i * u * 0.9, hnd.y - u * 1.9);
+        ctx.lineTo(hnd.x + i * u * 0.9, hnd.y - u * 0.6);
+        ctx.stroke();
+      }
     }
   }
 
@@ -822,5 +1435,5 @@
 
   setCourse(Sim.buildCourse(Sim.CALENDAR.find((d) => d.id === 'derby')));
 
-  window.Render = { setCourse, draw, drawRider, drawGateOverlay, drawMinimap, horseLook, worldAt, trackAt };
+  window.Render = { lowQuality: false, setLowQuality, setCourse, draw, drawRider, drawGateOverlay, drawMinimap, horseLook, worldAt, trackAt };
 })();
