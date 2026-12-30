@@ -16,6 +16,8 @@ for (const item of ['index.html', 'css', 'js', 'lang', 'textures']) {
   if (fs.existsSync(src)) fs.cpSync(src, path.join(out, item), { recursive: true });
 }
 const appBuild = process.env.APP_BUILD === '1';
+// X などでシェアしたときの画像（Web 版だけ）
+if (!appBuild) fs.copyFileSync(path.join(root, 'ogp.jpg'), path.join(out, 'ogp.jpg'));
 if (appBuild) stripWebOnly();
 // Google Play 用のビルドでは本番の広告を使う
 const mode = process.env.ADMOB_MODE === 'production' ? 'production' : 'test';
